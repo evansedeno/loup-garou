@@ -1,16 +1,23 @@
 // ---------------------------------------------------------------- stockage local
 
+// Page de test : chaque téléphone simulé (?slot=N) a son propre stockage.
+const params = new URLSearchParams(location.search);
+export const SLOT = /^\d{1,2}$/.test(params.get('slot') || '') ? params.get('slot') : null;
+export const NS = SLOT ? `lg.t${SLOT}.` : 'lg.';
+let muted = params.get('mute') === '1';
+export const setMuted = (m) => { muted = m; };
+
 const LS = {
-  get(k, d = null) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* navigation privée */ } },
+  get(k, d = null) { try { const v = localStorage.getItem(NS + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(NS + k) : localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* navigation privée */ } },
 };
 export const local = {
-  profile: () => LS.get('lg.profile'),
-  setProfile: (p) => LS.set('lg.profile', p),
-  session: () => LS.get('lg.session'),
-  setSession: (s) => LS.set('lg.session', s),
-  narratorPrefs: () => LS.get('lg.prefs', {}),
-  setNarratorPrefs: (p) => LS.set('lg.prefs', p),
+  profile: () => LS.get('profile'),
+  setProfile: (p) => LS.set('profile', p),
+  session: () => LS.get('session'),
+  setSession: (s) => LS.set('session', s),
+  narratorPrefs: () => LS.get('prefs', {}),
+  setNarratorPrefs: (p) => LS.set('prefs', p),
 };
 
 // ---------------------------------------------------------------- API
@@ -97,15 +104,19 @@ async function load(k) {
   } catch { /* son manquant */ }
 }
 
-export function play(k, volume = 1) {
-  if (!ctx || !buffers[k]) return;
+// Les sons d'annonce se suivent au lieu de se superposer (le coq, puis la mort).
+let busyUntil = 0;
+export function play(k, volume = 1, { queue = false } = {}) {
+  if (!ctx || !buffers[k] || muted) return;
   if (ctx.state === 'suspended') ctx.resume();
   const src = ctx.createBufferSource();
   const gain = ctx.createGain();
   gain.gain.value = volume;
   src.buffer = buffers[k];
   src.connect(gain).connect(ctx.destination);
-  src.start(0);
+  const at = queue ? Math.max(ctx.currentTime, busyUntil) : ctx.currentTime;
+  src.start(at);
+  if (queue) busyUntil = at + buffers[k].duration + 0.2;
 }
 
 export function tick(high = false) {
@@ -123,14 +134,16 @@ export function tick(high = false) {
   o.stop(t + 0.08);
 }
 
-const heard = new Set(JSON.parse(sessionStorage.getItem('lg.fx') || '[]'));
-export function playFx(list = []) {
+const heard = new Set((() => { try { return JSON.parse(sessionStorage.getItem(`${NS}fx`) || '[]'); } catch { return []; } })());
+// Les ids d'effets repartent de 1 à chaque partie : on les range par code de partie.
+export function playFx(list = [], scope = '') {
   for (const f of list) {
-    if (heard.has(f.id)) continue;
-    heard.add(f.id);
-    play(f.key);
+    const id = `${scope}:${f.id}`;
+    if (heard.has(id)) continue;
+    heard.add(id);
+    play(f.key, 1, { queue: true });
   }
-  try { sessionStorage.setItem('lg.fx', JSON.stringify([...heard].slice(-60))); } catch { /* plein */ }
+  try { sessionStorage.setItem(`${NS}fx`, JSON.stringify([...heard].slice(-60))); } catch { /* plein */ }
 }
 
 export const canVibrate = () => typeof navigator.vibrate === 'function';

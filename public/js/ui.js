@@ -52,7 +52,10 @@ const CAMP = { V: 'Village', L: 'Loups-Garous', S: 'Solitaire' };
 // Illustrations ajoutées sur le serveur (/api/status), sinon les cartes dessinées.
 let ART = {};
 export const setArt = (a) => { ART = a || {}; };
-export const artSrc = (k) => (ART[k] ? `/art/${k}?v=${ART[k].v}` : `/cards/${k}.svg`);
+export const artSrc = (k, small) => {
+  const a = (small && ART[`${k}_s`]) ? `${k}_s` : ART[k] ? k : null;
+  return a ? `/art/${a}?v=${ART[a].v}` : `/cards/${k}.svg`;
+};
 const artCls = (k) => (ART[k] ? 'art custom' : 'art');
 
 export function RoleCard({ role }) {
@@ -78,7 +81,7 @@ export function FlipCard({ role, flipped, onFlip, hint = 'Touche pour retourner 
   </button>`;
 }
 
-export const MiniCard = ({ role, cls = '' }) => html`<div class=${`mini ${campOf(role)} ${ART[role] ? 'custom' : ''} ${cls}`}><img src=${artSrc(role)} alt=${ROLES[role]?.name || ''} loading="lazy" /></div>`;
+export const MiniCard = ({ role, cls = '' }) => html`<div class=${`mini ${campOf(role)} ${ART[role] ? 'custom' : ''} ${cls}`}><img src=${artSrc(role, true)} alt=${ROLES[role]?.name || ''} loading="lazy" /></div>`;
 
 // ---------------------------------------------------------------- choix de joueurs
 

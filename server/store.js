@@ -47,9 +47,10 @@ export const allProfiles = () => profiles;
 export function matchName(q) {
   const n = norm(q);
   if (!n) return { exact: [], close: [] };
-  const exact = profiles.filter((p) => norm(p.name) === n);
+  const real = profiles.filter((p) => !p.test);
+  const exact = real.filter((p) => norm(p.name) === n);
   const first = n.split(' ')[0];
-  const close = profiles.filter((p) => {
+  const close = real.filter((p) => {
     if (exact.includes(p)) return false;
     const m = norm(p.name);
     const mf = m.split(' ')[0];
@@ -67,6 +68,17 @@ export function createProfile(rawName) {
   const p = { id: rid(8), name, photo: null, createdAt: Date.now(), seenAt: Date.now() };
   profiles.push(p);
   saveProfiles();
+  return p;
+}
+
+// Profils des parties de test : réutilisés d'un test à l'autre, jamais proposés aux vrais joueurs.
+export function testProfile(name) {
+  let p = profiles.find((x) => x.test && x.name === name);
+  if (!p) {
+    p = { id: rid(8), name, photo: null, test: true, createdAt: Date.now(), seenAt: Date.now() };
+    profiles.push(p);
+    saveProfiles();
+  }
   return p;
 }
 
@@ -163,7 +175,7 @@ export function setConfig(c) {
 
 // ---------------------------------------------------------------- illustrations ajoutées par l'admin (hors dépôt git)
 
-const ART_KEY = /^(?:[A-Z][A-Z0-9]|back)$/;
+const ART_KEY = /^(?:[A-Z][A-Z0-9]|back)(?:_s)?$/; // _s : version réduite pour les vignettes
 const bad = (msg) => Object.assign(new Error(msg), { status: 400, expose: true });
 
 // Type et dimensions d'une image PNG, JPEG ou WebP, sans dépendance.

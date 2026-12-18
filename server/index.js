@@ -23,11 +23,11 @@ const SEC = {
   'X-Robots-Tag': 'noindex, nofollow',
   'Referrer-Policy': 'same-origin',
   'Permissions-Policy': 'geolocation=(), microphone=(), payment=()',
-  'X-Frame-Options': 'DENY',
+  'X-Frame-Options': 'SAMEORIGIN',
 };
 // Un 404 ne doit pas rester en cache chez Cloudflare après un déploiement.
 const NO_STORE = { ...SEC, 'Cache-Control': 'no-store' };
-const CSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; this.expose = true; }
@@ -80,14 +80,17 @@ function gate() {
   if (!c.open) return { open: false, newGames: false, closesAt: null };
   return { open: true, newGames: !c.closesAt || Date.now() < c.closesAt, closesAt: c.closesAt };
 }
-function status() {
-  const st = gate();
-  if (!st.open) return st;
+// Connecté sur /ouverture, l'admin peut jouer et tester même quand le jeu est fermé.
+function status(req) {
+  let st = gate();
+  const admin = !!(req && adminSession(req));
+  if (!st.open && !admin) return st;
+  if (!st.open) st = { open: true, newGames: true, closesAt: null };
   const art = {};
   for (const [k, a] of Object.entries(S.artList())) art[k] = { v: a.v, w: a.w, h: a.h };
-  return { ...st, art };
+  return { ...st, art, ...(admin ? { admin: true } : {}) };
 }
-const requireOpen = () => { if (!gate().open) fail(403, 'Le jeu est fermé pour le moment.'); };
+const requireOpen = (req) => { if (!gate().open && !adminSession(req)) fail(403, 'Le jeu est fermé pour le moment.'); };
 
 function closeAll() {
   S.setConfig({ open: false, closesAt: null });
@@ -126,7 +129,30 @@ const cookie = (req, name) => {
   }
   return null;
 };
-const sessionCookie = (t, age) => `lg_admin=${t}; Path=/api/ouverture; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
+const sessionCookie = (t, age) => `lg_admin=${t}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
+function adminSession(req) {
+  const t = cookie(req, 'lg_admin');
+  return t && adminSessions.get(t) > Date.now() ? t : null;
+}
+
+const TEST_NAMES = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Farid', 'Gaëlle', 'Hugo', 'Inès', 'Jules', 'Karim', 'Léa', 'Malo', 'Nina', 'Oscar', 'Paula'];
+
+// Partie de test : un meneur et des joueurs fictifs, hors statistiques, pour la page /test.
+function testGame(n) {
+  for (const old of games.values()) if (old.test) dropGame(old, 'closed');
+  if (games.size >= MAX_GAMES) fail(503, 'Trop de parties en cours.');
+  const nar = S.testProfile('Meneur test');
+  const g = G.createGame({ code: newCode(), mode: 'multi', narrator: { profileId: nar.id, name: nar.name } });
+  g.test = true;
+  games.set(g.code, g);
+  const players = TEST_NAMES.slice(0, n).map((name, i) => {
+    const prof = S.testProfile(name);
+    const pl = G.addPlayer(g, { profileId: prof.id, name: prof.name, photo: null, phone: true });
+    return { slot: i + 1, profile: pub(prof), session: { code: g.code, token: pl.token, pid: pl.id, as: 'player' } };
+  });
+  changed(g);
+  return { code: g.code, narrator: { slot: 0, profile: pub(nar), session: { code: g.code, token: g.narrator.token, as: 'narrator' } }, players };
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function ouverture(req, res, p, ip) {
@@ -151,8 +177,8 @@ async function ouverture(req, res, p, ip) {
     return state();
   }
 
-  const t = cookie(req, 'lg_admin');
-  if (!t || !(adminSessions.get(t) > Date.now())) fail(401, 'Session expirée, entre le mot de passe.');
+  const t = adminSession(req);
+  if (!t) fail(401, 'Session expirée, entre le mot de passe.');
   if (p === '/api/ouverture/status' && req.method === 'GET') return state();
   if (p === '/api/ouverture/open' && req.method === 'POST') {
     const { hours } = await readJson(req);
@@ -160,6 +186,11 @@ async function ouverture(req, res, p, ip) {
     return state();
   }
   if (p === '/api/ouverture/close' && req.method === 'POST') { closeAll(); return state(); }
+  if (p === '/api/ouverture/test' && req.method === 'POST') {
+    limit(`test:${ip}`, 30, 3600e3);
+    const { players } = await readJson(req);
+    return send(res, 200, testGame(Math.max(5, Math.min(16, players | 0 || 8))));
+  }
   if (p === '/api/ouverture/logout' && req.method === 'POST') {
     adminSessions.delete(t);
     res.setHeader('Set-Cookie', sessionCookie('', 0));
@@ -190,7 +221,7 @@ function pushOne(g, sub) {
 }
 
 function changed(g) {
-  if (g.phase === 'end' && !g.recorded && g.result) {
+  if (g.phase === 'end' && !g.recorded && g.result && !g.test) {
     g.recorded = true;
     try { S.saveGame(G.summary(g)); } catch (e) { console.error('stats', e); }
   }
@@ -360,7 +391,7 @@ async function api(req, res, url) {
   limit(`api:${ip}`, 120, 10_000);
   let m;
 
-  if (p === '/api/status') return send(res, 200, status());
+  if (p === '/api/status') return send(res, 200, status(req));
 
   if (p.startsWith('/api/admin/')) {
     const auth = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
@@ -383,7 +414,7 @@ async function api(req, res, url) {
 
   if (p.startsWith('/api/ouverture/')) return ouverture(req, res, p, ip);
 
-  requireOpen();
+  requireOpen(req);
 
   if (p === '/api/profiles/match' && req.method === 'POST') {
     const { name } = await readJson(req);
@@ -426,7 +457,7 @@ async function api(req, res, url) {
   }
 
   if (p === '/api/games' && req.method === 'POST') {
-    if (!status().newGames) fail(403, 'Le jeu ferme bientôt : plus de nouvelle partie.');
+    if (!status(req).newGames) fail(403, 'Le jeu ferme bientôt : plus de nouvelle partie.');
     if (games.size >= MAX_GAMES) fail(503, 'Trop de parties en cours.');
     limit(`create:${ip}`, 20, 3600e3);
     const { profileId, mode } = await readJson(req);
@@ -529,13 +560,13 @@ function statics(req, res, url) {
     return serveFile(req, res, f, 'public, max-age=31536000, immutable');
   }
   if ((m = p.match(/^\/art\/(\w+)$/))) {
-    // Illustrations ajoutées par l'admin : servies seulement quand le jeu est ouvert.
-    const f = gate().open && S.artPath(m[1]);
+    // Illustrations ajoutées par l'admin : servies seulement quand le jeu est ouvert (ou à l'admin).
+    const f = (gate().open || adminSession(req)) && S.artPath(m[1]);
     if (!f) { res.writeHead(404, NO_STORE); return res.end(); }
     return serveFile(req, res, f, 'private, max-age=86400');
   }
   if (p === '/shared/roles.js') return serveFile(req, res, path.join(path.dirname(fileURLToPath(import.meta.url)), 'roles.js'), 'no-cache');
-  if (p === '/ouverture') p = '/ouverture.html';
+  if (p === '/ouverture' || p === '/test') p = `${p}.html`;
   else if (p === '/' || !path.extname(p)) p = '/index.html';
   const file = path.join(PUBLIC, path.normalize(p));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(404, NO_STORE); return res.end(); }

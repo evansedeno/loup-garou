@@ -1,0 +1,13 @@
+.testpage { min-height: 100%; }
+.tbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 12px 18px; margin: 0 0 16px; border-radius: 0 0 18px 18px; }
+.tbar h1 { font-size: 30px; margin: 0; }
+.tbar .field { min-height: 44px; font-size: 16px; padding: 8px 12px; width: auto; }
+.tbar select.field { padding-right: 8px; }
+.tctl { gap: 8px; font-weight: 700; }
+.tgrid { display: flex; flex-wrap: wrap; gap: 16px; padding: 0 18px 30px; }
+.tcell { display: flex; flex-direction: column; gap: 6px; }
+.thead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 15px; }
+.thead a { font-size: 13px; color: var(--mist); }
+.tbox { width: calc(390px * var(--z, .5)); height: calc(844px * var(--z, .5)); border-radius: calc(36px * var(--z, .5)); overflow: hidden;
+  box-shadow: 0 0 0 1px #eee7d522, 0 0 0 calc(10px * var(--z, .5)) #05080e, 0 18px 40px #0008; }
+.tbox iframe { width: 390px; height: 844px; border: 0; transform: scale(var(--z, .5)); transform-origin: 0 0; background: var(--night); }

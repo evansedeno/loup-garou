@@ -21,6 +21,7 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--night); color: var(--bone); font: 17px/1.5 var(--ui); overflow-x: clip; -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; color: inherit; }
@@ -239,3 +240,59 @@ body.end .sky .moon { opacity: .35; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .ogames { margin: 0; padding: 0 0 0 18px; color: var(--mist); }
 .ogames li { margin: 4px 0; }
+
+/* ------------------------------------------------------------ verre liquide
+   Panneaux, boutons secondaires, puces et feuilles en verre dépoli au-dessus du ciel ;
+   la lanterne (action principale) et le sang restent pleins, avec un reflet. */
+:root {
+  --glass: rgba(30, 42, 62, .44);
+  --glass-deep: rgba(20, 29, 45, .8);
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .03) 45%, rgba(255, 255, 255, 0) 70%);
+  --rim: linear-gradient(150deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .1) 30%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, .22));
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 14px 34px -16px rgba(0, 0, 0, .7);
+}
+.panel, .chip, .seg, .btn:not(.gold):not(.red):not(.ghost), .glass {
+  position: relative;
+  background: var(--sheen), var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .07);
+  box-shadow: var(--glass-shadow);
+}
+.panel::before, .chip::before, .seg::before, .btn:not(.ghost)::before, .glass::before, .sheet::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: var(--rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.panel { border-radius: 24px; padding: 18px; }
+.btn, .btn.small, .chip { border-radius: 999px; }
+.btn { position: relative; transition: transform .12s ease, filter .15s ease, background .2s ease; }
+.btn:active { transform: scale(.97); filter: brightness(1.1); }
+.btn.gold { background: linear-gradient(180deg, #ffd384 0%, #f5ae47 40%, #e5932b 100%); border: 1px solid #ffcd78; color: var(--lantern-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .75), inset 0 -4px 10px rgba(130, 64, 0, .28), 0 12px 28px -10px rgba(240, 164, 58, .6); }
+.btn.red { background: linear-gradient(180deg, #e65d4f 0%, #c23b2e 45%, #a12c22 100%); border: 1px solid #ee8075; color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -4px 10px rgba(60, 0, 0, .3), 0 12px 28px -10px rgba(194, 59, 46, .6); }
+.btn.gold::before, .btn.red::before { background: linear-gradient(180deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 45%); }
+.btn.ghost { background: none; border-color: transparent; }
+.top .btn.ghost, .sheet .row > .btn.ghost:only-of-type { width: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: var(--sheen), var(--glass);
+  -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%); box-shadow: var(--glass-shadow); }
+.chip[aria-pressed='true'] { background: linear-gradient(180deg, rgba(240, 164, 58, .32), rgba(240, 164, 58, .1)); border-color: rgba(240, 164, 58, .7); }
+.seg { border-radius: 999px; padding: 4px; }
+.seg button { border-radius: 999px; }
+.seg button[aria-pressed='true'] { background: linear-gradient(180deg, #fffaf0, var(--bone)); color: var(--night); box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .6), inset 0 1px 0 #fff; }
+.sheet .seg { background: var(--sheen), rgba(10, 15, 26, .5); }
+.field { border-radius: 18px; background: rgba(5, 9, 16, .55); border: 1px solid rgba(255, 255, 255, .14); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .35); }
+.pick { border-radius: 20px; background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .025)); border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 10px 24px -16px rgba(0, 0, 0, .8); }
+.pick[aria-pressed='true'] { border-color: var(--lantern); background: linear-gradient(180deg, rgba(240, 164, 58, .3), rgba(240, 164, 58, .08)); }
+.dimui .pick { background: rgba(255, 255, 255, .03); box-shadow: none; }
+.sheet { background: var(--sheen), var(--glass-deep); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  border-radius: 28px 28px 0 0; box-shadow: 0 -18px 50px -20px rgba(0, 0, 0, .8); }
+.sheet .sticky-gauge { background: transparent; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.sheet-bg { background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.toast { border-radius: 999px; background: rgba(238, 231, 213, .9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .7); }
+.tbar { background: var(--sheen), var(--glass-deep); -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%); }
+body.night-dim .panel, body.night-dim .btn:not(.gold):not(.red):not(.ghost) { background: rgba(255, 255, 255, .03); box-shadow: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .panel, .chip, .seg, .btn:not(.gold):not(.red):not(.ghost), .glass, .sheet, .tbar, .top .btn.ghost { background: var(--slate); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

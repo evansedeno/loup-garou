@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from '/vendor/hooks.js';
 import { html, Avatar, Icon, RoleCard, FlipCard, MiniCard, PickGrid, Timer, Sheet, CompSheet, Top, run, ROLES } from './ui.js';
-import { act, connect, playFx, buzz, keepAwake } from './lib.js';
+import { act, connect, playFx, buzz, keepAwake, NS } from './lib.js';
 
 const byId = (v, id) => v.players.find((p) => p.id === id);
 const names = (v, ids) => ids.map((id) => byId(v, id)?.name).filter(Boolean).join(', ');
@@ -12,14 +12,14 @@ export function PlayerGame({ sess, onExit, go }) {
 
   useEffect(() => connect(sess, setV, setGone), [sess.token]);
   useEffect(() => { keepAwake(true); return () => keepAwake(false); }, []);
-  useEffect(() => { if (v?.fx) playFx(v.fx); }, [v?.ver]);
+  useEffect(() => { if (v?.fx) playFx(v.fx, v.code); }, [v?.ver]);
   useEffect(() => {
     if (v?.act?.buzz && lastBuzz.current !== v.act.id) { lastBuzz.current = v.act.id; buzz(); }
     if (v?.step?.key === 'dawn' && lastBuzz.current !== `d${v.step.id}`) { lastBuzz.current = `d${v.step.id}`; buzz([300]); }
   }, [v?.act?.id, v?.step?.id]);
   useEffect(() => {
     const night = v?.phase === 'play' && v.step?.night;
-    document.body.className = night ? 'night-dim' : v?.phase === 'play' ? 'day' : '';
+    document.body.className = night ? 'night-dim' : v?.phase === 'play' ? 'day' : v?.phase === 'end' ? 'end' : '';
   }, [v?.phase, v?.step?.night]);
 
   if (gone) {
@@ -102,7 +102,7 @@ function MyCardButton({ v }) {
     <${CompSheet} comp=${v.comp} open=${comp} onClose=${() => setComp(false)} />`;
 }
 
-function seenKey(v) { return `lg.ann.${v.code}`; }
+function seenKey(v) { return `${NS}ann.${v.code}`; }
 
 function Play({ v, send }) {
   const s = v.step;

@@ -22,9 +22,9 @@ export function NarratorGame({ sess, onExit }) {
   const [gone, setGone] = useState(null);
   useEffect(() => connect(sess, setV, setGone), [sess.token]);
   useEffect(() => { keepAwake(true); return () => keepAwake(false); }, []);
-  useEffect(() => { if (v?.fx) playFx(v.fx); }, [v?.ver]);
+  useEffect(() => { if (v?.fx) playFx(v.fx, v.code); }, [v?.ver]);
   useEffect(() => {
-    document.body.className = v?.phase === 'play' ? (v.stage === 'night' && !['dawn', 'CH', 'succ'].includes(v.step?.key) ? 'night-dim' : 'day') : '';
+    document.body.className = v?.phase === 'play' ? (v.stage === 'night' && !['dawn', 'CH', 'succ'].includes(v.step?.key) ? 'night-dim' : 'day') : v?.phase === 'end' ? 'end' : '';
   }, [v?.phase, v?.stage, v?.step?.key]);
 
   if (gone) return html`<div class="panel stack center" style="margin-top:20vh"><h2>Partie fermée</h2><button class="btn big gold" onClick=${onExit}>Retour à l'accueil</button></div>`;

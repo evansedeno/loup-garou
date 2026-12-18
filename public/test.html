@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#101826">
+<title>Partie de test du Loup-Garou</title>
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/test.css">
+</head>
+<body class="testpage">
+<div class="sky" aria-hidden="true"><div class="moon"></div></div>
+<header class="tbar glass">
+  <h1>Partie de test</h1>
+  <form id="login" class="row" hidden>
+    <input type="text" name="username" autocomplete="username" value="loup.leiven.fr" hidden>
+    <input id="pw" class="field" type="password" name="password" autocomplete="current-password" placeholder="Mot de passe" required maxlength="200">
+    <span class="hp" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></span>
+    <button class="btn gold" type="submit">Entrer</button>
+  </form>
+  <div id="controls" class="row wrap" hidden>
+    <label class="row tctl">Joueurs <select id="count" class="field"></select></label>
+    <button id="launch" class="btn gold" type="button">Lancer une partie</button>
+    <label class="row tctl">Zoom <input id="zoom" type="range" min="0.35" max="1" step="0.05" value="0.5"></label>
+    <label class="row tctl">Son <select id="sound" class="field">
+      <option value="narrator">Meneur seul</option><option value="all">Tous</option><option value="none">Aucun</option>
+    </select></label>
+    <span id="info" class="mut small" aria-live="polite"></span>
+  </div>
+  <p id="err" class="err" role="alert" hidden></p>
+</header>
+<main id="frames" class="tgrid"></main>
+<script type="module" src="/js/test.js?v=1"></script>
+</body>
+</html>
