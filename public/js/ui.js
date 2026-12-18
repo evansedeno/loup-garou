@@ -60,7 +60,7 @@ export function RoleCard({ role }) {
   if (!r) return null;
   return html`<div class=${`card ${campOf(role)}`}>
     <div class=${artCls(role)}><img src=${artSrc(role)} alt="" /></div>
-    <div class="label"><b>${r.name}</b><i>${CAMP[campOf(role)]}</i></div>
+    <div class="label"><b class=${r.name.length > 15 ? 'long' : ''}>${r.name}</b><i>${CAMP[campOf(role)]}</i></div>
   </div>`;
 }
 

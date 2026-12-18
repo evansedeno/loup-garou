@@ -139,7 +139,8 @@ body.night-dim .bottom { background: linear-gradient(transparent, #06080d 30%); 
 .card .art { position: relative; flex: 1; min-height: 0; }
 .card .art img { width: 100%; height: 100%; object-fit: cover; }
 .card .label { padding: 10px 12px 13px; text-align: center; background: #0c111f; border-top: 2px solid #a8884a; }
-.card .label b { display: block; font: 800 29px/1 var(--display); }
+.card .label b { display: block; font: 400 29px/1.05 'Metal Mania', var(--display); letter-spacing: .01em; text-wrap: balance; }
+.card .label b.long { font-size: 23px; }
 .card .label i { font-style: normal; font-size: 14px; color: var(--mist); }
 .card.L { box-shadow: 0 0 0 1px #000, 0 0 0 4px #8f2a20, 0 0 0 5px #000, 0 18px 40px #0009; }
 .card.L .label { border-top-color: #8f2a20; }
