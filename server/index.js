@@ -342,6 +342,17 @@ const NARRATOR = {
     const prof = profileOr404(a.profileId);
     G.addPlayer(g, { profileId: prof.id, name: prof.name, photo: pub(prof).photo, phone: false });
   },
+  // Joueurs fictifs pour tester seul : le meneur joue à leur place, la partie sort des statistiques.
+  fakes: (g, a) => {
+    const used = new Set(g.players.map((p) => p.name));
+    const names = TEST_NAMES.filter((n) => !used.has(n)).slice(0, Math.max(1, Math.min(16, +a.count || 1)));
+    if (!names.length) fail(400, 'Plus de joueurs de test disponibles.');
+    for (const name of names) {
+      const prof = S.testProfile(name);
+      G.addPlayer(g, { profileId: prof.id, name: prof.name, phone: false, fake: true });
+    }
+    g.test = true;
+  },
   start: (g) => G.startGame(g),
   next: (g, a) => G.next(g, { force: !!a.force }),
   undo: (g) => G.undo(g),

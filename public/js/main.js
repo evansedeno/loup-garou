@@ -110,8 +110,8 @@ function ProfileScreen({ me, setMe, go }) {
     </div>
     <div class="panel stack">
       <h3>Verre</h3>
-      <div class="seg" role="group" aria-label="Verre">${[['clear', 'Transparent'], ['tint', 'Teinté']].map(([k, t]) => html`<button aria-pressed=${glass === k} onClick=${() => setGlass(k)}>${t}</button>`)}</div>
-      <p class="mut small" style="margin:0">${glass === 'tint' ? 'Plus opaque, plus de contraste.' : 'Laisse voir le ciel à travers les panneaux.'}</p>
+      <div class="seg" role="group" aria-label="Verre">${[['tint', 'Teinté'], ['frost', 'Givré'], ['clear', 'Transparent']].map(([k, t]) => html`<button aria-pressed=${glass === k} onClick=${() => setGlass(k)}>${t}</button>`)}</div>
+      <p class="mut small" style="margin:0">${{ tint: 'Voile sombre : on devine le ciel derrière.', frost: 'Voile clair, comme du verre dépoli.', clear: 'Laisse voir le ciel à travers les panneaux.' }[glass]}</p>
     </div>`;
 }
 

@@ -60,12 +60,12 @@ export function createGame({ code, mode = 'multi', narrator }) {
 
 const nid = (g) => g.seq++;
 
-export function addPlayer(g, { profileId, name: nm, photo, phone = true }) {
+export function addPlayer(g, { profileId, name: nm, photo, phone = true, fake = false }) {
   if (g.phase !== PHASE.lobby) throw err('La partie a déjà commencé.');
   if (g.players.length >= 24) throw err('La partie est pleine.');
   if (profileId && g.players.some((p) => p.profileId === profileId)) throw err('Ce profil est déjà dans la partie.');
   const p = {
-    id: rid(6), profileId: profileId || null, name: nm, photo: photo || null, token: rid(18), phone,
+    id: rid(6), profileId: profileId || null, name: nm, photo: photo || null, token: rid(18), phone, fake,
     joinedAt: Date.now(), ready: false, alive: true, role: null, death: null,
     lover: null, charmed: false, infected: false, feral: false, model: null, mayor: false, canVote: true,
     idiotShown: false, candidate: false,
@@ -157,7 +157,7 @@ export function startGame(g) {
   g.n = 0; g.d = 0; g.ann = []; g.log = []; g.result = null; g.vote = null; g.timer = null; g.undo = [];
   g.phase = PHASE.deal;
   g.startedAt = Date.now();
-  g.step = { key: 'deal', idx: 0, pass: g.players.filter((p) => !p.phone).map((p) => p.id) };
+  g.step = { key: 'deal', idx: 0, pass: g.players.filter((p) => !p.phone && !p.fake).map((p) => p.id) }; // les joueurs de test n'ont pas de carte à regarder
   g.queue = [];
   log(g, `Partie lancée avec ${n} joueurs.`);
   touch(g);
@@ -1077,7 +1077,7 @@ export function touch(g) { g.ver += 1; g.updatedAt = Date.now(); }
 const err = (m) => Object.assign(new Error(m), { status: 400, expose: true });
 
 const pub = (g, p, me, full) => ({
-  id: p.id, name: p.name, photo: p.photo, profileId: p.profileId, phone: p.phone, alive: p.alive, ready: p.ready,
+  id: p.id, name: p.name, photo: p.photo, profileId: p.profileId, phone: p.phone, fake: !!p.fake, alive: p.alive, ready: p.ready,
   mayor: p.mayor, candidate: p.candidate, idiot: p.idiotShown,
   death: p.death ? { cause: p.death.cause, text: CAUSES[p.death.cause], n: p.death.n, d: p.death.d, stage: p.death.stage } : null,
   role: full || (p.death && g.options.revealDead) || p.idiotShown || p.id === me?.id ? p.role : null,
@@ -1159,7 +1159,7 @@ export function narratorView(g) {
   const def = s ? STEPS[s.key] : null;
   const v = g.vote;
   return {
-    as: 'narrator', code: g.code, mode: g.mode, phase: g.phase, stage: g.stage || null, n: g.n, d: g.d, ver: g.ver,
+    as: 'narrator', code: g.code, mode: g.mode, phase: g.phase, stage: g.stage || null, n: g.n, d: g.d, ver: g.ver, test: !!g.test,
     options: g.options, comp: g.comp, prefs: g.prefs, compNote: g.phase === PHASE.lobby ? compNote(g) : null, balance: balance(Math.max(g.players.length, 5), g.comp),
     players: g.players.map((p) => ({ ...pub(g, p, null, true), role: p.role, ready: p.ready, connected: !!p.connected })),
     step: s ? {

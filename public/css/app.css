@@ -274,8 +274,10 @@ body.end .sky .moon { opacity: .35; }
 .panel { position: relative; isolation: isolate; overflow: hidden; border-radius: 18px;
   background: rgba(27, 38, 56, .55); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, .1); border-top-color: rgba(255, 255, 255, .17); }
-.panel.has-lens { background: none; -webkit-backdrop-filter: blur(7px) saturate(135%) brightness(.92); backdrop-filter: blur(7px) saturate(135%) brightness(.92);
+.panel.has-lens { background: none; -webkit-backdrop-filter: blur(12px) saturate(130%) brightness(.85); backdrop-filter: blur(12px) saturate(130%) brightness(.85);
   border: 0; padding: 17px; box-shadow: 0 18px 36px -20px rgba(0, 0, 0, .75); }
+:root[data-glass='frost'] .panel.has-lens { -webkit-backdrop-filter: blur(14px) saturate(115%) brightness(.8); backdrop-filter: blur(14px) saturate(115%) brightness(.8); }
+:root[data-glass='clear'] .panel.has-lens { -webkit-backdrop-filter: blur(7px) saturate(135%) brightness(.92); backdrop-filter: blur(7px) saturate(135%) brightness(.92); }
 .panel > .gl { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 /* transform : sans lui, WebKit compte les coordonnées du filtre depuis le haut de la page */
 .panel > .lens { transform: translateZ(0); }
@@ -305,17 +307,19 @@ body.night-dim .lc-edge { opacity: .15; }
   background: url(/img/nuages.svg) 0 0 / 480px 1100px; background-position: calc(-1 * var(--lx)) calc(30px - var(--ly));
   transform-origin: calc(50% + 240px) 50%; animation: drift-rim 120s linear infinite; }
 @keyframes drift-rim { from { transform: translateX(0) scale(1.1); } to { transform: translateX(480px) scale(1.1); } }
-.lens-top::after { content: ''; position: absolute; inset: 0; background: rgba(14, 20, 33, .16); transition: background-color 1.2s ease; }
-body.night-dim .lens-top::after { background: rgba(6, 8, 13, .7); }
-.dimui .lens-top::after { background: rgba(6, 8, 13, .86); }
-:root[data-glass='tint'] .lens-top::after { background: rgba(18, 25, 40, .68); }
-@media (prefers-contrast: more) { .lens-top::after { background: rgba(18, 25, 40, .68); } }
+/* le voile du verre : sombre par défaut (Teinté), clair en Givré, léger en Transparent ; plus sombre la nuit */
+.lens-top::after { content: ''; position: absolute; inset: 0; background: rgba(11, 16, 27, .55); transition: background-color 1.2s ease; }
+:root[data-glass='frost'] .lens-top::after { background: rgba(225, 232, 248, .11); }
+:root[data-glass='clear'] .lens-top::after { background: rgba(14, 20, 33, .16); }
+@media (prefers-contrast: more) { :root[data-glass] .lens-top::after { background: rgba(18, 25, 40, .68); } }
+:root body.night-dim .lens-top::after { background: rgba(6, 8, 13, .72); }
+:root body .dimui .lens-top::after { background: rgba(6, 8, 13, .86); }
 /* reflet : un liseré fin qui accroche la lumière en haut à gauche, plus faible en bas à droite */
 .panel.has-lens::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; pointer-events: none;
   background: conic-gradient(from -45deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .1) 14%, rgba(255, 255, 255, .05) 30% 40%, rgba(255, 255, 255, .24) 50%,
     rgba(255, 255, 255, .05) 60% 70%, rgba(255, 255, 255, .1) 86%, rgba(255, 255, 255, .5));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-:root[data-glass='tint'] .panel.has-lens::after { opacity: .7; }
+:root[data-glass='tint'] .panel.has-lens::after { opacity: .8; }
 /* comme sous iOS : une ombre douce derrière le texte, invisible sur fond sombre, qui le détache quand la lune passe dessous */
 .panel.has-lens { text-shadow: 0 0 12px rgba(8, 12, 22, .6), 0 0 3px rgba(8, 12, 22, .35); }
 .panel.has-lens :is(.btn, .pick, .seg, .chip, .field, .card, .mini, .bigcode) { text-shadow: none; }

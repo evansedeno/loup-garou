@@ -66,9 +66,10 @@ function Lobby({ v, send, onExit }) {
         <button class="btn small" onClick=${() => setSheet('add')}><${Icon} n="plus" /> ${single ? 'Ajouter' : 'Sans téléphone'}</button></div>
       ${needSeats ? html`<p class="mut small" style="margin:8px 0 0">Range les joueurs dans l'ordre où ils sont assis (sens des aiguilles d'une montre) : le Renard, le Montreur d'Ours et le Chevalier dépendent des voisins.</p>` : null}
       ${!n ? html`<p class="mut">${single ? 'Ajoute les joueurs un par un.' : 'Les joueurs apparaissent ici quand ils rejoignent.'}</p>` : null}
+      ${v.test ? html`<p class="mut small" style="margin:8px 0 0">Partie de test : elle ne comptera pas dans les stats.</p>` : null}
       <ul class="plist">${v.players.map((p, i) => html`<li>
         <${Avatar} p=${p} />
-        <div class="who"><b>${p.name}</b><span>${p.phone ? (p.connected ? html`<span class="dot on"></span> connecté` : html`<span class="dot"></span> hors ligne`) : 'sans téléphone'}</span></div>
+        <div class="who"><b>${p.name}</b><span>${p.phone ? (p.connected ? html`<span class="dot on"></span> connecté` : html`<span class="dot"></span> hors ligne`) : p.fake ? 'joueur de test' : 'sans téléphone'}</span></div>
         ${needSeats ? html`<button class="btn small ghost" aria-label=${`Monter ${p.name}`} disabled=${i === 0} onClick=${() => send('move', { pid: p.id, dir: -1 })}><${Icon} n="up" /></button>
           <button class="btn small ghost" aria-label=${`Descendre ${p.name}`} disabled=${i === n - 1} onClick=${() => send('move', { pid: p.id, dir: 1 })}><${Icon} n="down" /></button>` : null}
         <button class="btn small ghost" aria-label=${`Retirer ${p.name}`} onClick=${() => send('remove', { pid: p.id })}><${Icon} n="x" /></button>
@@ -166,6 +167,11 @@ function Options({ v, send, open, onClose }) {
     <${Toggle} k="revealDead" t="Révéler la carte des morts" />
     <${Toggle} k="deadSee" t="Les morts voient tous les rôles" />
     <${Toggle} k="remote" t="Partie à distance" d="La Petite Fille voit la cible des loups sur son téléphone." />
+    <div style="padding-top:14px">
+      <b>Tester seul</b>
+      <p class="mut small" style="margin:4px 0 10px">Ajoute des joueurs fictifs : tu joues à leur place, et la partie ne compte pas dans les stats.</p>
+      <div class="row wrap"><button class="btn small" onClick=${() => send('fakes', { count: 1 })}>+1 joueur de test</button><button class="btn small" onClick=${() => send('fakes', { count: 5 })}>+5 joueurs de test</button></div>
+    </div>
   <//>`;
 }
 
@@ -434,7 +440,7 @@ function End({ v, send, onExit }) {
   return html`<div class="stack center" style="margin-top:3vh">
     <h1>${v.result?.label}</h1>
     <div class="cards">${v.players.map((p) => html`<figure><${MiniCard} role=${p.role} /><figcaption>${p.name}<br /><span class="mut">${rn(p.role)}${v.result?.ids?.includes(p.id) ? ', victoire' : ''}</span></figcaption></figure>`)}</div>
-    <p class="mut small">La partie est enregistrée dans les stats.</p>
+    <p class="mut small">${v.test ? 'Partie de test : elle ne compte pas dans les stats.' : 'La partie est enregistrée dans les stats.'}</p>
     <button class="btn big gold" onClick=${() => send('rematch')}>Rejouer avec les mêmes joueurs</button>
     <button class="btn big" onClick=${async () => { await send('close'); onExit(); }}>Fermer la partie</button>
   </div>`;

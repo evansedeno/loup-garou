@@ -375,3 +375,13 @@ test('composition : le meneur impose et exclut des rôles dans le lobby', () => 
   G.setComp(g, { reset: true });
   assert.deepEqual(g.prefs, { on: [], off: [], wolves: 0 });
 });
+
+test('joueurs de test : pas de carte à faire passer, le meneur joue à leur place', () => {
+  const g = G.createGame({ code: '1234', narrator: { profileId: 'n', name: 'Hugo' } });
+  G.addPlayer(g, { profileId: 'p0', name: 'Evan' });
+  G.addPlayer(g, { profileId: 'p1', name: 'Sans tel', phone: false });
+  ['Alice', 'Bruno', 'Chloé', 'David'].forEach((name, i) => G.addPlayer(g, { profileId: 't' + i, name, phone: false, fake: true }));
+  G.startGame(g);
+  assert.deepEqual(g.step.pass, [g.players[1].id]);
+  assert.equal(G.narratorView(g).players.filter((p) => p.fake).length, 4);
+});
