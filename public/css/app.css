@@ -20,6 +20,8 @@
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --sw: 100vw; /* largeur et hauteur du ciel, tenues à jour par glass.js */
+  --village-h: 270px; /* le village (tuile 600 x 240) et le sol sombre dessous, caché par la barre d'action */
+  --ground-h: 96px;
   --sky-h: 100vh;
 }
 /* la lune monte et disparaît au lever du jour ; la copie dans le verre suit le même mouvement */
@@ -46,7 +48,7 @@ p { margin: 0 0 .75em; max-width: 34em; }
 .row.wrap { flex-wrap: wrap; }
 .row.between { justify-content: space-between; }
 .grow { flex: 1; }
-.stack > :not(.lens) + * { margin-top: 14px; } /* .lens : couche du verre, toujours en premier */
+.stack > :not(.gl) + * { margin-top: 14px; } /* .gl : couches du verre, toujours en premier */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -71,7 +73,9 @@ body.night-dim .sky .clouds { opacity: .15; }
 /* disque de 200 px et son halo, dessinés dans moon.svg (340 px) pour que le verre puisse les reprendre */
 .sky .moon { position: absolute; top: calc(-134px + var(--safe-t)); right: -128px; width: 340px; height: 340px;
   background: url(/img/moon.svg) center / 100% 100% no-repeat; transition: transform 1.6s ease, opacity 1.2s ease; }
-.sky .roofs { position: absolute; left: 0; right: 0; bottom: 0; height: 110px; background: url(/img/roofs.svg) bottom center / auto 110px repeat-x; opacity: .9; }
+/* le village est posé sur une bande de sol, pour que les maisons dépassent de la barre d'action en bas de l'écran */
+.sky .roofs { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--village-h) + var(--ground-h)); opacity: .95;
+  background: url(/img/village.svg) center top / auto var(--village-h) repeat-x, linear-gradient(#080c16, #05080f) 0 100% / 100% var(--ground-h) no-repeat; }
 body.day .sky { background: linear-gradient(180deg, #3a2a2c 0, #1d1c27 380px, var(--night) 840px); }
 body.day .sky .moon { transform: translateY(-120px); opacity: 0; }
 body.night-dim .sky { background: #06080d; }
@@ -102,6 +106,7 @@ body.night-dim .bottom { background: linear-gradient(transparent, #06080d 30%); 
 .btn.ghost { border-color: transparent; }
 .btn.small { min-height: 44px; padding: 8px 14px; font-size: 15px; }
 .btn[disabled] { opacity: .4; pointer-events: none; }
+.btn.gold[disabled] { opacity: 1; background: #6a502e; border-color: #6a502e; color: #33261a; } /* même teinte qu'avant, sans laisser voir le ciel au travers */
 .linkbtn { background: none; border: 0; color: var(--mist); text-decoration: underline; text-underline-offset: 4px; padding: 12px 8px; min-height: 44px; cursor: pointer; font-size: 16px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 6px 13px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--slate); font-size: 15px; cursor: pointer; }
 .chip[aria-pressed='true'] { border-color: var(--lantern); background: #f0a43a1f; }
@@ -204,9 +209,9 @@ body.night-dim .bottom { background: linear-gradient(transparent, #06080d 30%); 
 .overlay { position: fixed; inset: 0; z-index: 50; background: #06080df5; display: flex; flex-direction: column; padding: calc(28px + var(--safe-t)) 20px calc(24px + var(--safe-b)); overflow-y: auto; }
 .overlay .inner { max-width: 520px; margin: auto; width: 100%; }
 .reveal { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; }
-.reveal:nth-child(2 of :not(.lens)) { animation-delay: .35s; }
-.reveal:nth-child(3 of :not(.lens)) { animation-delay: .7s; }
-.reveal:nth-child(4 of :not(.lens)) { animation-delay: 1.05s; }
+.reveal:nth-child(2 of :not(.gl)) { animation-delay: .35s; }
+.reveal:nth-child(3 of :not(.gl)) { animation-delay: .7s; }
+.reveal:nth-child(4 of :not(.gl)) { animation-delay: 1.05s; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 
 /* ------------------------------------------------------------ feuilles et toasts */
@@ -261,29 +266,25 @@ body.end .sky .moon { opacity: .35; }
 .ogames li { margin: 4px 0; }
 
 /* ------------------------------------------------------------ verre liquide
-   Comme le Liquid Glass d'Apple : on voit le ciel passer sous les panneaux, flou au centre pour que le
-   texte reste lisible, réfracté net sur les bords, avec un reflet sur l'arête. glass.js ajoute à chaque
-   panneau une couche .lens qui redessine le ciel à cet endroit (mêmes images décalées de --lx/--ly) et
-   lui applique le filtre de réfraction. Sans JS : verre dépoli. Réglage Teinté : plus opaque. */
+   Comme le Liquid Glass d'Apple : le centre du panneau floute le ciel qui passe derrière (nuages et
+   étoiles compris), les bords le réfractent net, un reflet suit l'arête. glass.js ajoute deux couches à
+   chaque panneau : .lens (le ciel fixe redessiné à cet endroit, décalé de --lx/--ly, réfracté sur le bord
+   par un filtre SVG) et .lens-top (les nuages qui dérivent sur le bord, puis la teinte).
+   Sans JS : verre dépoli. Réglage Teinté : plus opaque. */
 .panel { position: relative; isolation: isolate; overflow: hidden; border-radius: 18px;
   background: rgba(27, 38, 56, .55); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, .1); border-top-color: rgba(255, 255, 255, .17); }
-.panel.has-lens { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; padding: 17px; box-shadow: 0 18px 36px -20px rgba(0, 0, 0, .75); }
+.panel.has-lens { background: none; -webkit-backdrop-filter: blur(7px) saturate(135%) brightness(.92); backdrop-filter: blur(7px) saturate(135%) brightness(.92);
+  border: 0; padding: 17px; box-shadow: 0 18px 36px -20px rgba(0, 0, 0, .75); }
+.panel > .gl { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 /* transform : sans lui, WebKit compte les coordonnées du filtre depuis le haut de la page */
-.panel > .lens { position: absolute; inset: 0; z-index: -1; pointer-events: none; transform: translateZ(0); }
-.lens > i, .lens::after { position: absolute; inset: 0; }
+.panel > .lens { transform: translateZ(0); }
+.lens > i { position: absolute; inset: 0; }
 .lens > .l-sky { background: var(--night) linear-gradient(180deg, #16223a 0, var(--night) 470px) no-repeat; background-size: var(--sw) var(--sky-h);
   background-position: calc(-1 * var(--lx)) calc(-1 * var(--ly)); }
 body.day .lens > .l-sky { background-image: linear-gradient(180deg, #3a2a2c 0, #1d1c27 380px, var(--night) 840px); }
 body.night-dim .lens > .l-sky { background: #06080d; }
 .lens > .l-stars { background: url(/img/etoiles.svg) calc(-1 * var(--lx)) calc(-1 * var(--ly)) / 360px 640px; opacity: .85; transition: opacity 1.4s ease; }
-/* dans le verre, les nuages avancent par pas de 2 px deux fois par seconde : le filtre n'est recalculé qu'à chaque pas */
-@property --drift { syntax: '<length>'; inherits: false; initial-value: 0px; }
-.lens > .l-clouds { background: url(/img/nuages.svg) 0 0 / 480px 1100px; background-position: calc(var(--drift) - var(--lx)) calc(-1 * var(--ly));
-  opacity: .9; transition: opacity 1.4s ease; animation: drift-lens 120s steps(240) infinite; }
-@keyframes drift-lens { to { --drift: 480px; } }
-body.day .lens > .l-clouds { opacity: .45; }
-body.night-dim .lens > .l-clouds { opacity: .15; }
 body.day .lens > .l-stars { opacity: 0; }
 body.night-dim .lens > .l-stars { opacity: .2; }
 .lens > .l-moon { background: url(/img/moon.svg) no-repeat; background-size: 340px 340px; transition: opacity 1.2s ease;
@@ -291,14 +292,24 @@ body.night-dim .lens > .l-stars { opacity: .2; }
 body.day .lens > .l-moon { opacity: 0; }
 body.night-dim .lens > .l-moon { opacity: .14; }
 body.end .lens > .l-moon { opacity: .35; }
-.lens > .l-roofs { background: url(/img/roofs.svg) repeat-x; background-size: auto 110px; opacity: .9;
-  background-position: calc((var(--sw) - 600px) / 2 - var(--lx)) calc(var(--sky-h) - 110px - var(--ly)); }
-body.night-dim .lens > .l-roofs { opacity: .25; }
-.lens::after { content: ''; background: rgba(14, 20, 33, .16); transition: background-color 1.2s ease; }
-body.night-dim .lens::after { background: rgba(6, 8, 13, .7); }
-.dimui .lens::after { background: rgba(6, 8, 13, .86); }
-:root[data-glass='tint'] .lens::after { background: rgba(18, 25, 40, .68); }
-@media (prefers-contrast: more) { .lens::after { background: rgba(18, 25, 40, .68); } }
+.lens > .l-roofs { opacity: .95; background: url(/img/village.svg) repeat-x, linear-gradient(#080c16, #05080f) no-repeat;
+  background-size: auto var(--village-h), var(--sw) var(--ground-h);
+  background-position: calc((var(--sw) - 2.5 * var(--village-h)) / 2 - var(--lx)) calc(var(--sky-h) - var(--ground-h) - var(--village-h) - var(--ly)),
+    calc(-1 * var(--lx)) calc(var(--sky-h) - var(--ground-h) - var(--ly)); }
+body.night-dim .lens > .l-roofs { opacity: .3; }
+/* les nuages du bord, grossis de 10 % autour du centre du panneau comme à travers une lentille */
+.lc-edge { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; opacity: .9; transition: opacity 1.4s ease; }
+body.day .lc-edge { opacity: .45; }
+body.night-dim .lc-edge { opacity: .15; }
+.lc-rim { position: absolute; top: -30px; bottom: -30px; left: -480px; width: calc(100% + 480px);
+  background: url(/img/nuages.svg) 0 0 / 480px 1100px; background-position: calc(-1 * var(--lx)) calc(30px - var(--ly));
+  transform-origin: calc(50% + 240px) 50%; animation: drift-rim 120s linear infinite; }
+@keyframes drift-rim { from { transform: translateX(0) scale(1.1); } to { transform: translateX(480px) scale(1.1); } }
+.lens-top::after { content: ''; position: absolute; inset: 0; background: rgba(14, 20, 33, .16); transition: background-color 1.2s ease; }
+body.night-dim .lens-top::after { background: rgba(6, 8, 13, .7); }
+.dimui .lens-top::after { background: rgba(6, 8, 13, .86); }
+:root[data-glass='tint'] .lens-top::after { background: rgba(18, 25, 40, .68); }
+@media (prefers-contrast: more) { .lens-top::after { background: rgba(18, 25, 40, .68); } }
 /* reflet : un liseré fin qui accroche la lumière en haut à gauche, plus faible en bas à droite */
 .panel.has-lens::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; pointer-events: none;
   background: conic-gradient(from -45deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .1) 14%, rgba(255, 255, 255, .05) 30% 40%, rgba(255, 255, 255, .24) 50%,
@@ -315,6 +326,7 @@ body.night-dim .lens::after { background: rgba(6, 8, 13, .7); }
 .sheet .sticky-gauge { background: rgba(22, 31, 48, .92); }
 @media (prefers-reduced-transparency: reduce) {
   .panel, .panel.has-lens, .sheet { background: var(--slate); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .panel > .lens, .panel.has-lens::after { display: none; }
+  .panel > .gl, .panel.has-lens::after { display: none; }
 }
+
 
