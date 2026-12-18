@@ -25,6 +25,8 @@ const SEC = {
   'Permissions-Policy': 'geolocation=(), microphone=(), payment=()',
   'X-Frame-Options': 'DENY',
 };
+// Un 404 ne doit pas rester en cache chez Cloudflare après un déploiement.
+const NO_STORE = { ...SEC, 'Cache-Control': 'no-store' };
 const CSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 class HttpError extends Error {
@@ -507,7 +509,7 @@ const LONG = /^\/(cards|sfx|vendor|fonts|img)\//;
 
 function serveFile(req, res, file, cache) {
   fs.stat(file, (e, st) => {
-    if (e || !st.isFile()) { res.writeHead(404, SEC); return res.end('Introuvable'); }
+    if (e || !st.isFile()) { res.writeHead(404, NO_STORE); return res.end('Introuvable'); }
     const etag = `"${st.size.toString(36)}-${st.mtimeMs.toString(36)}"`;
     const headers = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', ETag: etag, 'Cache-Control': cache, ...SEC };
     if (file.endsWith('.html')) headers['Content-Security-Policy'] = CSP;
@@ -523,20 +525,20 @@ function statics(req, res, url) {
   let m;
   if ((p.match(/^\/photos\/([\w-]+)\.jpg$/))) {
     const f = S.photoPath(p.match(/^\/photos\/([\w-]+)\.jpg$/)[1]);
-    if (!f) { res.writeHead(404, SEC); return res.end(); }
+    if (!f) { res.writeHead(404, NO_STORE); return res.end(); }
     return serveFile(req, res, f, 'public, max-age=31536000, immutable');
   }
   if ((m = p.match(/^\/art\/(\w+)$/))) {
     // Illustrations ajoutées par l'admin : servies seulement quand le jeu est ouvert.
     const f = gate().open && S.artPath(m[1]);
-    if (!f) { res.writeHead(404, SEC); return res.end(); }
+    if (!f) { res.writeHead(404, NO_STORE); return res.end(); }
     return serveFile(req, res, f, 'private, max-age=86400');
   }
   if (p === '/shared/roles.js') return serveFile(req, res, path.join(path.dirname(fileURLToPath(import.meta.url)), 'roles.js'), 'no-cache');
   if (p === '/ouverture') p = '/ouverture.html';
   else if (p === '/' || !path.extname(p)) p = '/index.html';
   const file = path.join(PUBLIC, path.normalize(p));
-  if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(404, SEC); return res.end(); }
+  if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(404, NO_STORE); return res.end(); }
   serveFile(req, res, file, LONG.test(p) ? 'public, max-age=604800' : 'no-cache');
 }
 
