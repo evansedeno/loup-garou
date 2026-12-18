@@ -195,16 +195,20 @@ function Pass({ v, p, onDone }) {
   </div>`;
 }
 
-function Deal({ v, send }) {
+// Sortir d'une partie lancée : retour au lobby avec les mêmes joueurs, ou fermeture. Rien n'est enregistré.
+const toLobby = (send, then) => { if (confirm('Revenir au lobby avec les mêmes joueurs ? Les cartes seront redistribuées, rien n’est enregistré.')) { send('rematch'); then?.(); } };
+const closeGame = async (send, onExit) => { if (confirm('Fermer la partie pour tout le monde ? Elle ne sera pas enregistrée.')) { await send('close'); onExit(); } };
+
+function Deal({ v, send, onExit }) {
   const s = v.step;
   const left = s.pass.slice(s.idx);
   if (left.length) {
     const p = byId(v, left[0]);
-    return html`<${Top} title="Distribution" right=${html`<span class="tag">${s.idx + 1}/${s.pass.length}</span>`} /><${Pass} v=${v} p=${p} onDone=${() => send('dealNext')} />`;
+    return html`<${Top} title="Distribution" back=${() => toLobby(send)} right=${html`<span class="tag">${s.idx + 1}/${s.pass.length}</span>`} /><${Pass} v=${v} p=${p} onDone=${() => send('dealNext')} />`;
   }
   const phones = v.players.filter((p) => p.phone);
   const notReady = phones.filter((p) => !p.ready);
-  return html`<${Top} title="Distribution" />
+  return html`<${Top} title="Distribution" back=${() => toLobby(send)} />
     <div class="panel stack">
       <h2>${notReady.length ? 'Chacun découvre sa carte' : 'Tout le monde a vu sa carte'}</h2>
       ${phones.length ? html`<ul class="plist">${phones.map((p) => html`<li><${Avatar} p=${p} /><div class="who"><b>${p.name}</b><span>${rn(p.role)}</span></div>
@@ -213,12 +217,13 @@ function Deal({ v, send }) {
     <div class="spacer"></div>
     <div class="bottom stack">
       <button class="btn big gold" onClick=${() => send('next', { force: true })}>${notReady.length ? `Commencer la nuit (${notReady.length} n'ont pas validé)` : 'Commencer la nuit'}</button>
+      <button class="linkbtn" onClick=${() => closeGame(send, onExit)}>Fermer la partie</button>
     </div>`;
 }
 
 // ---------------------------------------------------------------- console de partie
 
-function Console({ v, send }) {
+function Console({ v, send, onExit }) {
   const [menu, setMenu] = useState(false);
   const s = v.step;
   const night = v.stage === 'night' && !['dawn', 'CH', 'succ'].includes(s.key);
@@ -227,7 +232,7 @@ function Console({ v, send }) {
     <${StepView} v=${v} send=${send} />
     <div class="spacer"></div>
     <${NextBar} v=${v} send=${send} />
-    <${Menu} v=${v} send=${send} open=${menu} onClose=${() => setMenu(false)} />`;
+    <${Menu} v=${v} send=${send} open=${menu} onClose=${() => setMenu(false)} onExit=${onExit} />`;
 }
 
 function FakeWait({ id }) {
@@ -387,7 +392,7 @@ function NextBar({ v, send }) {
 
 // ---------------------------------------------------------------- menu du meneur
 
-function Menu({ v, send, open, onClose }) {
+function Menu({ v, send, open, onClose, onExit }) {
   const [tab, setTab] = useState('players');
   const [end, setEnd] = useState(false);
   return html`<${Sheet} open=${open} onClose=${onClose} title="Partie">
@@ -410,6 +415,8 @@ function Menu({ v, send, open, onClose }) {
       <${OptionsInline} v=${v} send=${send} />
       <button class="btn big red" onClick=${() => setEnd(!end)}>Terminer la partie</button>
       ${end ? html`<div class="row wrap">${[['village', 'Village'], ['loups', 'Loups'], ['amoureux', 'Amoureux'], ['loupblanc', 'Loup Blanc'], ['flute', 'Joueur de Flûte'], ['personne', 'Personne']].map(([k, t]) => html`<button class="chip" onClick=${() => { send('end', { camp: k }); onClose(); }}>${t} gagne</button>`)}</div>` : null}
+      <button class="btn big" onClick=${() => toLobby(send, onClose)}>Revenir au lobby</button>
+      <button class="btn big" onClick=${() => closeGame(send, onExit)}>Fermer la partie</button>
     </div>` : null}
   <//>`;
 }
