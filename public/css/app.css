@@ -236,3 +236,6 @@ body.end .sky .moon { opacity: .35; }
 .sticky-gauge { position: sticky; top: -8px; z-index: 2; background: var(--slate); padding: 8px 0 10px; margin-bottom: 4px; }
 .sheet .seg { background: var(--slate2); }
 .card .art.custom img, .mini.custom img { object-fit: contain; padding: 6%; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.ogames { margin: 0; padding: 0 0 0 18px; color: var(--mist); }
+.ogames li { margin: 4px 0; }

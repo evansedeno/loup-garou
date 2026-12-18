@@ -20,6 +20,7 @@ for (const g of S.loadLive()) games.set(g.code, g);
 
 const SEC = {
   'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex, nofollow',
   'Referrer-Policy': 'same-origin',
   'Permissions-Policy': 'geolocation=(), microphone=(), payment=()',
   'X-Frame-Options': 'DENY',
@@ -97,6 +98,73 @@ setInterval(() => {
   const playing = [...games.values()].some((g) => g.phase === 'deal' || g.phase === 'play');
   if (!playing || Date.now() > c.closesAt + GRACE) closeAll();
 }, 30_000).unref();
+
+// ---------------------------------------------------------------- page d'ouverture (/ouverture, mot de passe)
+
+const PASS_HASH = process.env.LG_PASSWORD_HASH || ''; // scrypt$sel$hash en base64
+const SESSION_MS = 12 * 3600e3;
+const adminSessions = new Map(); // jeton -> expiration
+
+const gameList = () => [...games.values()].map((g) => ({
+  code: g.code, phase: g.phase, players: g.players.length, narrator: g.narrator.name, n: g.n, d: g.d,
+  startedAt: g.startedAt, connected: g.players.filter((x) => x.connected).length,
+}));
+
+function checkPassword(pw) {
+  const [alg, salt, hash] = PASS_HASH.split('$');
+  if (alg !== 'scrypt' || !salt || !hash || typeof pw !== 'string' || !pw || pw.length > 200) return false;
+  const want = Buffer.from(hash, 'base64');
+  return crypto.timingSafeEqual(crypto.scryptSync(pw, Buffer.from(salt, 'base64'), want.length), want);
+}
+
+const cookie = (req, name) => {
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+};
+const sessionCookie = (t, age) => `lg_admin=${t}; Path=/api/ouverture; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function ouverture(req, res, p, ip) {
+  const origin = req.headers.origin;
+  if (req.method !== 'GET' && origin && origin !== `https://${req.headers.host}` && origin !== `http://${req.headers.host}`) fail(403, 'Requête refusée.');
+  const state = () => send(res, 200, { ...gate(), games: gameList() });
+
+  if (p === '/api/ouverture/login' && req.method === 'POST') {
+    limit(`login:${ip}`, 6, 15 * 60e3);
+    limit('login:all', 300, 3600e3);
+    if (!PASS_HASH) fail(503, "L'ouverture par mot de passe n'est pas configurée.");
+    const { password, website } = await readJson(req);
+    // website : champ invisible, seuls les robots le remplissent
+    if (website || !checkPassword(password)) {
+      console.warn(`ouverture : mot de passe refusé depuis ${ip}`);
+      await sleep(800);
+      fail(401, 'Mot de passe incorrect.');
+    }
+    const t = crypto.randomBytes(24).toString('base64url');
+    adminSessions.set(t, Date.now() + SESSION_MS);
+    res.setHeader('Set-Cookie', sessionCookie(t, SESSION_MS / 1000));
+    return state();
+  }
+
+  const t = cookie(req, 'lg_admin');
+  if (!t || !(adminSessions.get(t) > Date.now())) fail(401, 'Session expirée, entre le mot de passe.');
+  if (p === '/api/ouverture/status' && req.method === 'GET') return state();
+  if (p === '/api/ouverture/open' && req.method === 'POST') {
+    const { hours } = await readJson(req);
+    S.setConfig({ open: true, closesAt: Date.now() + Math.max(1, Math.min(24, +hours || 6)) * 3600e3 });
+    return state();
+  }
+  if (p === '/api/ouverture/close' && req.method === 'POST') { closeAll(); return state(); }
+  if (p === '/api/ouverture/logout' && req.method === 'POST') {
+    adminSessions.delete(t);
+    res.setHeader('Set-Cookie', sessionCookie('', 0));
+    return send(res, 200, { ok: true });
+  }
+  fail(404, 'Introuvable.');
+}
 
 // ---------------------------------------------------------------- temps réel
 
@@ -186,6 +254,7 @@ setInterval(() => {
 // Ménage : lobbies abandonnés et parties finies depuis longtemps.
 setInterval(() => {
   const now = Date.now();
+  for (const [t, exp] of adminSessions) if (now > exp) adminSessions.delete(t);
   for (const g of games.values()) {
     const idle = now - (g.updatedAt || g.createdAt);
     if ((g.phase === 'lobby' && idle > 3 * 3600e3) || (g.phase === 'end' && idle > 2 * 3600e3) || idle > 10 * 3600e3) dropGame(g, 'expired');
@@ -307,15 +376,10 @@ async function api(req, res, url) {
     } else if (p === '/api/admin/art' && req.method === 'GET') {
       return send(res, 200, S.artList());
     } else if (p !== '/api/admin/status') fail(404, 'Introuvable.');
-    return send(res, 200, {
-      ...status(),
-      games: [...games.values()].map((g) => ({
-        code: g.code, phase: g.phase, players: g.players.length, narrator: g.narrator.name, n: g.n, d: g.d,
-        startedAt: g.startedAt, connected: g.players.filter((x) => x.connected).length,
-      })),
-      connections: sseCount, profiles: S.allProfiles().length, played: S.games().length,
-    });
+    return send(res, 200, { ...status(), games: gameList(), connections: sseCount, profiles: S.allProfiles().length, played: S.games().length });
   }
+
+  if (p.startsWith('/api/ouverture/')) return ouverture(req, res, p, ip);
 
   requireOpen();
 
@@ -469,7 +533,8 @@ function statics(req, res, url) {
     return serveFile(req, res, f, 'private, max-age=86400');
   }
   if (p === '/shared/roles.js') return serveFile(req, res, path.join(path.dirname(fileURLToPath(import.meta.url)), 'roles.js'), 'no-cache');
-  if (p === '/' || !path.extname(p)) p = '/index.html';
+  if (p === '/ouverture') p = '/ouverture.html';
+  else if (p === '/' || !path.extname(p)) p = '/index.html';
   const file = path.join(PUBLIC, path.normalize(p));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(404, SEC); return res.end(); }
   serveFile(req, res, file, LONG.test(p) ? 'public, max-age=604800' : 'no-cache');
