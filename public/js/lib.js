@@ -17,6 +17,8 @@ export const local = {
   session: () => LS.get('session'),
   setSession: (s) => LS.set('session', s),
   narratorPrefs: () => LS.get('prefs', {}),
+  glass: () => (LS.get('glass') === 'tint' ? 'tint' : 'clear'),
+  setGlass: (g) => LS.set('glass', g),
   setNarratorPrefs: (p) => LS.set('prefs', p),
 };
 

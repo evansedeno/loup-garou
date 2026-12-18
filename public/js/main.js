@@ -5,6 +5,7 @@ import { api, local, unlockAudio, ApiError } from './lib.js';
 import { WhoAreYou, PhotoButton } from './profile.js';
 import { PlayerGame } from './play.js';
 import { NarratorGame } from './narrator.js';
+import { startGlass } from './glass.js';
 
 addEventListener('pointerdown', unlockAudio, { once: true, capture: true });
 
@@ -90,6 +91,8 @@ function Home({ me, setMe, go, joinCode, onJoined }) {
 
 function ProfileScreen({ me, setMe, go }) {
   const [rename, setRename] = useState(false);
+  const [glass, setGlassState] = useState(local.glass());
+  const setGlass = (g) => { local.setGlass(g); document.documentElement.dataset.glass = g; setGlassState(g); };
   const [val, setVal] = useState(me.name);
   const save = async (e) => {
     e.preventDefault();
@@ -104,6 +107,11 @@ function ProfileScreen({ me, setMe, go }) {
       <${PhotoButton} profile=${me} onChange=${setMe} />
       <button class="btn big" onClick=${() => go('stats/' + me.id)}><${Icon} n="chart" /> Mes stats</button>
       <button class="btn big ghost" onClick=${() => { setMe(null); go(''); }}>Ce n'est pas moi</button>
+    </div>
+    <div class="panel stack">
+      <h3>Verre</h3>
+      <div class="seg" role="group" aria-label="Verre">${[['clear', 'Transparent'], ['tint', 'Teinté']].map(([k, t]) => html`<button aria-pressed=${glass === k} onClick=${() => setGlass(k)}>${t}</button>`)}</div>
+      <p class="mut small" style="margin:0">${glass === 'tint' ? 'Plus opaque, plus de contraste.' : 'Laisse voir le ciel à travers les panneaux.'}</p>
     </div>`;
 }
 
@@ -233,4 +241,6 @@ function App() {
   return html`<${Home} me=${me} setMe=${setMe} go=${go} joinCode=${joinCode} onJoined=${(s) => { setSess(s); go(''); }} />`;
 }
 
-render(html`<div class="sky" aria-hidden="true"><div class="moon"></div><div class="roofs"></div></div><main class="app"><${App} /></main><${Toasts} />`, document.body);
+document.documentElement.dataset.glass = local.glass();
+render(html`<div class="sky" aria-hidden="true"><div class="clouds"></div><div class="moon"></div><div class="roofs"></div></div><main class="app"><${App} /></main><${Toasts} />`, document.body);
+startGlass();
