@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from '/vendor/hooks.js';
-import { html, Avatar, Icon, RoleCard, FlipCard, MiniCard, PickGrid, Timer, Sheet, CompSheet, Top, run, ROLES } from './ui.js';
+import { html, Avatar, Icon, RoleCard, FlipCard, MiniCard, PickGrid, Timer, Sheet, CompSheet, Top, Safe, run, ROLES } from './ui.js';
 import { act, connect, playFx, buzz, keepAwake, NS } from './lib.js';
 
 const byId = (v, id) => v.players.find((p) => p.id === id);
@@ -30,10 +30,11 @@ export function PlayerGame({ sess, onExit, go }) {
   if (v.gone) return html`<div class="panel stack center" style="margin-top:20vh"><h2>Tu as quitté la partie</h2><button class="btn big gold" onClick=${onExit}>Retour à l'accueil</button></div>`;
 
   const send = (type, extra) => run(() => act(sess, type, extra));
-  if (v.phase === 'lobby') return html`<${Lobby} v=${v} send=${send} onExit=${onExit} />`;
-  if (v.phase === 'deal') return html`<${Deal} v=${v} send=${send} />`;
-  if (v.phase === 'end') return html`<${End} v=${v} onExit=${onExit} go=${go} />`;
-  return html`<${Play} v=${v} send=${send} />`;
+  const screen = v.phase === 'lobby' ? html`<${Lobby} v=${v} send=${send} onExit=${onExit} />`
+    : v.phase === 'deal' ? html`<${Deal} v=${v} send=${send} />`
+    : v.phase === 'end' ? html`<${End} v=${v} onExit=${onExit} go=${go} />`
+    : html`<${Play} v=${v} send=${send} />`;
+  return html`<${Safe} k=${v.ver}>${screen}<//>`;
 }
 
 // ---------------------------------------------------------------- lobby
@@ -60,8 +61,8 @@ function Lobby({ v, send, onExit }) {
 function TeamInfo({ v }) {
   const m = v.me;
   return html`
-    ${m.wolf && m.wolves.length ? html`<div class="banner red"><${Icon} n="users" /><span>Tes complices : <b>${names(v, m.wolves)}</b></span></div>` : null}
-    ${m.wolf && !m.wolves.length && m.role !== 'FL' ? html`<div class="banner red"><span>Tu es le seul loup.</span></div>` : null}
+    ${m.wolf && m.wolves?.length ? html`<div class="banner red"><${Icon} n="users" /><span>Tes complices : <b>${names(v, m.wolves)}</b></span></div>` : null}
+    ${m.wolf && m.wolves && !m.wolves.length && m.role !== 'FL' ? html`<div class="banner red"><span>Tu es le seul loup.</span></div>` : null}
     ${m.siblings.length ? html`<div class="banner"><${Icon} n="users" /><span>${m.role === 'S2' ? 'Ta sœur' : 'Tes frères'} : <b>${names(v, m.siblings)}</b></span></div>` : null}
     ${m.lover ? html`<div class="banner" style="border-color:#f07aa888;background:#f07aa822"><${Icon} n="heart" fill /><span>Ton cœur appartient à <b>${byId(v, m.lover)?.name}</b>.${m.loverMixed ? ' Vous êtes de camps différents : vous gagnez ensemble si vous êtes les deux derniers en vie.' : " Si l'un meurt, l'autre aussi."}</span></div>` : null}
     ${m.infected ? html`<div class="banner red"><span>Infection : tu joues désormais avec les loups, en gardant ton pouvoir.</span></div>` : null}
@@ -73,7 +74,7 @@ function Deal({ v, send }) {
   const [flipped, setFlipped] = useState(false);
   const ready = v.players.filter((p) => p.ready).length;
   return html`<${Top} title="Ta carte" right=${html`<span class="tag">Partie ${v.code}</span>`} />
-    <p class="mut center small">Cache ton écran aux autres.</p>
+    <p class="center small" style="margin:0 0 6px"><span class="pill">Cache ton écran aux autres.</span></p>
     <${FlipCard} role=${v.me.role} flipped=${flipped} onFlip=${() => setFlipped(!flipped)} />
     ${flipped ? html`<div class="panel stack reveal" style="margin-top:16px">
       <p>${ROLES[v.me.role].desc}</p>
@@ -142,7 +143,9 @@ function Action({ v, a, send }) {
     ${a.title ? html`<h2>${a.title}</h2>` : null}
     ${a.help ? html`<p class="mut">${a.help}</p>` : null}
   </div>`;
-  const sleep = a.night ? html`<button class="btn big gold" onClick=${() => send('seen')}>Je me rendors</button>` : null;
+  // Le meneur dit "se rendort" : le joueur confirme seulement qu'il a lu ce qu'on lui montre.
+  const ok = html`<button class="btn big gold" onClick=${() => send('seen')}>C'est bon</button>`;
+  const after = !a.night ? html`<p class="center mut">C'est noté.</p>` : html`<${Noted} send=${send} />`;
 
   if (['lovers', 'S2', 'F3', 'charmed'].includes(a.key)) {
     const t = { lovers: 'Ton cœur appartient à', S2: 'Ta sœur', F3: 'Tes frères', charmed: 'Sous le charme, comme toi' }[a.key];
@@ -151,16 +154,23 @@ function Action({ v, a, send }) {
       <div class="row wrap" style="justify-content:center;gap:18px">${a.group.map((id) => html`<div><${Avatar} p=${byId(v, id)} size="lg" /><b style="display:block;margin-top:6px">${byId(v, id)?.name}</b></div>`)}</div>
       ${a.key === 'lovers' && v.me.loverMixed ? html`<p>Vous êtes de camps différents : votre but est d'être les deux derniers en vie.</p>` : null}
       ${a.key === 'lovers' ? html`<p class="mut">Si l'un de vous meurt, l'autre meurt de chagrin.</p>` : null}
-      ${sleep}
+      ${a.night ? ok : null}
     </div>`;
   }
   if (a.key === 'LG') return html`${head}<${Wolves} v=${v} a=${a} send=${send} />`;
-  if (a.key === 'IP') return html`${head}<${Infect} v=${v} a=${a} send=${send} sleep=${sleep} />`;
-  if (a.key === 'SO') return html`${head}<${Witch} v=${v} a=${a} send=${send} sleep=${sleep} />`;
+  if (a.key === 'IP') return html`${head}<${Infect} v=${v} a=${a} send=${send} after=${after} />`;
+  if (a.key === 'SO') return html`${head}<${Witch} v=${v} a=${a} send=${send} after=${after} />`;
   if (a.done && a.pick) {
-    return html`${head}<${Result} v=${v} a=${a} />${sleep || html`<p class="center mut">C'est noté.</p>`}`;
+    const read = a.night && a.result && (a.key === 'VO' || a.key === 'RE');
+    return html`${head}<${Result} v=${v} a=${a} />${read ? html`<div class="spacer"></div><div class="bottom">${ok}</div>` : after}`;
   }
   return html`${head}<${GenericPick} v=${v} a=${a} send=${send} players=${alive} />`;
+}
+
+// Choix sans résultat à lire : "C'est noté" un instant, puis l'écran repasse en nuit tout seul.
+function Noted({ send }) {
+  useEffect(() => { const t = setTimeout(() => send('seen'), 1600); return () => clearTimeout(t); }, []);
+  return html`<p class="center mut" style="margin-top:14px">C'est noté.</p>`;
 }
 
 function GenericPick({ v, a, send, players }) {
@@ -193,7 +203,8 @@ function Result({ v, a }) {
       <p>${r.wolf ? 'Au moins un loup se cache parmi' : 'Aucun loup parmi'} ${names(v, r.group)}.</p>
       ${!r.wolf ? html`<p class="mut">Tu perds ton flair pour la suite de la partie.</p>` : null}</div>`;
   }
-  return html`<div class="panel center reveal"><p>Tu as choisi <b>${names(v, a.pick.mine || a.pick.choice || [])}</b>.</p></div>`;
+  const c = a.pick.mine || a.pick.choice || [];
+  return html`<div class="panel center reveal"><p>${c.length ? html`Tu as choisi <b>${names(v, c)}</b>.` : 'Personne cette fois.'}</p></div>`;
 }
 
 function Wolves({ v, a, send }) {
@@ -208,9 +219,9 @@ function Wolves({ v, a, send }) {
       onToggle=${(id) => send('pick', { targets: [id] })} />`;
 }
 
-function Infect({ v, a, send, sleep }) {
+function Infect({ v, a, send, after }) {
   const victim = byId(v, a.confirm.victim);
-  if (a.done) return html`<div class="panel center"><p>${a.confirm.yes ? `${victim?.name} sera infecté.` : `${victim?.name} ne sera pas infecté.`}</p></div>${sleep}`;
+  if (a.done) return html`<div class="panel center"><p>${a.confirm.yes ? `Infection de ${victim?.name}.` : `Pas d'infection pour ${victim?.name}.`}</p></div>${after}`;
   return html`<div class="panel stack center">
     <${Avatar} p=${victim} size="lg" />
     <p>La victime des loups est <b>${victim?.name}</b>.</p>
@@ -219,12 +230,12 @@ function Infect({ v, a, send, sleep }) {
   </div>`;
 }
 
-function Witch({ v, a, send, sleep }) {
+function Witch({ v, a, send, after }) {
   const w = a.witch;
   const [save, setSave] = useState(w.choice?.save || null);
   const [kill, setKill] = useState(w.choice?.kill || null);
   if (a.done) {
-    return html`<div class="panel center stack"><p>${save ? `Tu sauves ${byId(v, save)?.name}.` : 'Tu ne sauves personne.'}</p><p>${kill ? `Tu empoisonnes ${byId(v, kill)?.name}.` : "Tu n'empoisonnes personne."}</p></div>${sleep}`;
+    return html`<div class="panel center stack"><p>${save ? `Tu sauves ${byId(v, save)?.name}.` : 'Tu ne sauves personne.'}</p><p>${kill ? `Tu empoisonnes ${byId(v, kill)?.name}.` : "Tu n'empoisonnes personne."}</p></div>${after}`;
   }
   const others = v.players.filter((p) => p.alive && p.id !== v.me.id);
   return html`<div class="stack">

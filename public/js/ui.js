@@ -1,5 +1,5 @@
-import { h } from '/vendor/preact.js';
-import { useEffect, useState, useRef } from '/vendor/hooks.js';
+import { h, render, Fragment } from '/vendor/preact.js';
+import { useEffect, useState, useRef, useMemo, useLayoutEffect, useErrorBoundary } from '/vendor/hooks.js';
 import htm from '/vendor/htm.js';
 import { ROLES } from '/shared/roles.js';
 import { initials, fmt, tick } from './lib.js';
@@ -135,6 +135,17 @@ export function Timer({ t, small, sound = true }) {
 
 // ---------------------------------------------------------------- feuilles et toasts
 
+// Rendu dans <body> : un ancêtre avec backdrop-filter ou transform piège les position:fixed (feuille coupée, impossible à faire défiler).
+function Portal({ children }) {
+  const host = useMemo(() => document.createElement('div'), []);
+  useLayoutEffect(() => {
+    document.body.appendChild(host);
+    return () => { render(null, host); host.remove(); };
+  }, []);
+  useLayoutEffect(() => { render(h(Fragment, null, children), host); });
+  return null;
+}
+
 export function Sheet({ open, onClose, title, children }) {
   useEffect(() => {
     if (!open) return;
@@ -143,12 +154,27 @@ export function Sheet({ open, onClose, title, children }) {
     return () => removeEventListener('keydown', k);
   }, [open]);
   if (!open) return null;
-  return html`<div class="sheet-bg" onClick=${onClose}></div>
+  return html`<${Portal}><div class="sheet-bg" onClick=${onClose}></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-label=${title}>
       <div class="grab"></div>
       <div class="row between" style="margin-bottom:8px"><h2 style="margin:0">${title}</h2><button class="btn small ghost" onClick=${onClose} aria-label="Fermer"><${Icon} n="x" /></button></div>
       ${children}
+    </div><//>`;
+}
+
+// Un écran qui plante laisserait des morceaux d'interface orphelins : on affiche un message et on réessaie à la mise à jour suivante (k).
+export function Safe({ k, children }) {
+  const [err, reset] = useErrorBoundary((e) => console.error(e));
+  useEffect(() => { if (err) reset(); }, [k]);
+  if (err) {
+    return html`<div class="panel stack center" style="margin-top:18vh">
+      <h2>Petit bug d'affichage</h2>
+      <p class="mut small">${String(err?.message || err)}</p>
+      <button class="btn big gold" onClick=${reset}>Réessayer</button>
+      <button class="linkbtn" onClick=${() => location.reload()}>Recharger la page</button>
     </div>`;
+  }
+  return children;
 }
 
 let toastSet = null;

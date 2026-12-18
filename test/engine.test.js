@@ -333,7 +333,7 @@ test('vue joueur : pas de fuite des rôles', () => {
   const vi = all(g, 'VI')[0];
   const v = G.playerView(g, vi);
   assert.equal(v.players.filter((p) => p.role).length, 1);
-  assert.deepEqual(v.me.wolves, []);
+  assert.equal(v.me.wolves, null);
   const w = G.playerView(g, who(g, 'LG'));
   assert.equal(w.me.wolf, true);
 });
@@ -384,4 +384,34 @@ test('joueurs de test : pas de carte à faire passer, le meneur joue à leur pla
   G.startGame(g);
   assert.deepEqual(g.step.pass, [g.players[1].id]);
   assert.equal(G.narratorView(g).players.filter((p) => p.fake).length, 4);
+});
+
+test('les loups ne voient leurs complices qu’au premier réveil des loups', () => {
+  const g = setup(['LG', 'LG', 'VO', 'VI', 'VI', 'VI']);
+  const [a] = all(g, 'LG');
+  assert.equal(G.playerView(g, a).me.wolves, null);
+  until(g, 'VO');
+  assert.equal(G.playerView(g, a).me.wolves, null);
+  until(g, 'LG');
+  assert.deepEqual(G.playerView(g, a).me.wolves, [all(g, 'LG')[1].id]);
+});
+
+test('nuit à l’ancienne : rien sur les téléphones la nuit, le meneur note, le jour reste sur les téléphones', () => {
+  const g = setup(['LG', 'VO', 'CH', 'VI', 'VI'], { classic: true });
+  const vo = who(g, 'VO');
+  until(g, 'VO');
+  assert.equal(G.playerView(g, vo).act, null);
+  G.pick(g, 'meneur', [who(g, 'LG').id], { asNarrator: true });
+  assert.ok(g.step.done);
+  assert.equal(G.narratorView(g).step.result.role, 'LG');
+  G.next(g);
+  const ch = who(g, 'CH');
+  until(g, 'LG');
+  assert.equal(G.playerView(g, who(g, 'LG')).act, null);
+  G.pick(g, 'meneur', [ch.id], { asNarrator: true });
+  until(g, 'CH');
+  assert.equal(G.narratorView(g).step.day, true);
+  assert.ok(G.playerView(g, ch).act?.pick, 'le Chasseur tire depuis son téléphone');
+  G.setOptions(g, { classic: false });
+  assert.equal(G.narratorView(g).options.classic, false);
 });

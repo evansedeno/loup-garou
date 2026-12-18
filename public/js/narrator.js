@@ -1,6 +1,6 @@
 import { useEffect, useState } from '/vendor/hooks.js';
 import { renderSVG } from '/vendor/uqr.js';
-import { html, Avatar, Icon, RoleCard, FlipCard, MiniCard, PickGrid, Timer, Sheet, Top, toast, run, ROLES, campOf } from './ui.js';
+import { html, Avatar, Icon, RoleCard, FlipCard, MiniCard, PickGrid, Timer, Sheet, Top, Safe, toast, run, ROLES, campOf } from './ui.js';
 import { BAL } from '/shared/roles.js';
 import { act, connect, playFx, keepAwake, local } from './lib.js';
 import { WhoAreYou } from './profile.js';
@@ -9,6 +9,11 @@ const byId = (v, id) => v.players.find((p) => p.id === id);
 const nm = (v, id) => byId(v, id)?.name || '?';
 const names = (v, ids = []) => ids.map((id) => nm(v, id)).join(', ');
 const rn = (k) => ROLES[k]?.name || k;
+const canPickStep = (s) => !!(s && (s.pick || s.witch || s.confirm) && !s.fake);
+const classicNight = (v, s) => !!(v.options?.classic && v.mode !== 'single' && s && !s.day);
+// Le meneur saisit lui-même : un seul téléphone, nuit à l'ancienne, ou joueur sans téléphone ou déconnecté.
+const manualStep = (v, s) => canPickStep(s) && (v.mode === 'single' || classicNight(v, s)
+  || s.actors?.some((id) => { const p = byId(v, id); return p && (!p.phone || !p.connected); }));
 
 const TITLES = {
   sleep: 'La nuit tombe', CU: 'Cupidon', lovers: 'Les amoureux', ES: 'Enfant Sauvage', S2: 'Les sœurs', F3: 'Les frères',
@@ -31,11 +36,11 @@ export function NarratorGame({ sess, onExit }) {
   if (!v) return html`<p class="mut center" style="margin-top:30vh">Connexion…</p>`;
   const send = (type, extra) => run(() => act(sess, type, extra));
   const props = { v, send, onExit };
-  return html`
+  return html`<${Safe} k=${v.ver}>
     ${v.takeover?.filter((t) => t.state === 'pending').map((t) => html`<div class="banner"><span class="grow"><b>${t.name}</b> veut reprendre sa place sur un autre téléphone.</span>
       <button class="btn small gold" onClick=${() => send('takeover', { id: t.id, accept: true })}>Accepter</button>
       <button class="btn small" onClick=${() => send('takeover', { id: t.id, accept: false })}>Refuser</button></div>`)}
-    ${v.phase === 'lobby' ? html`<${Lobby} ...${props} />` : v.phase === 'deal' ? html`<${Deal} ...${props} />` : v.phase === 'end' ? html`<${End} ...${props} />` : html`<${Console} ...${props} />`}`;
+    ${v.phase === 'lobby' ? html`<${Lobby} ...${props} />` : v.phase === 'deal' ? html`<${Deal} ...${props} />` : v.phase === 'end' ? html`<${End} ...${props} />` : html`<${Console} ...${props} />`}<//>`;
 }
 
 // ---------------------------------------------------------------- lobby
@@ -159,6 +164,12 @@ function Options({ v, send, open, onClose }) {
     <button class="chip" role="switch" aria-checked=${!!o[k]} aria-pressed=${!!o[k]} onClick=${() => set(k, !o[k])}>${o[k] ? 'Oui' : 'Non'}</button>
   </div>`;
   return html`<${Sheet} open=${open} onClose=${onClose} title="Options">
+    ${v.mode !== 'single' ? html`<b>Choix de la nuit</b>
+      <div class="seg" style="margin:8px 0 6px">
+        <button aria-pressed=${!o.classic} onClick=${() => set('classic', false)}>Sur les téléphones</button>
+        <button aria-pressed=${!!o.classic} onClick=${() => set('classic', true)}>Le meneur note</button>
+      </div>
+      <p class="mut small" style="margin:0 0 14px">${o.classic ? 'À l’ancienne : chacun montre du doigt et tu notes. Les téléphones servent aux cartes et aux votes.' : 'Chaque rôle choisit sur son téléphone, les yeux à peine ouverts.'}</p>` : null}
     <b>Durée du débat avant le vote</b>
     <div class="seg" style="margin:8px 0 14px">${[120, 180, 300].map((s) => html`<button aria-pressed=${o.debate === s} onClick=${() => set('debate', s)}>${s / 60} min</button>`)}</div>
     <${Toggle} k="mayor" t="Élection du maire" d="Le premier jour, le village élit un maire (voix double)." />
@@ -177,9 +188,6 @@ function Options({ v, send, open, onClose }) {
 
 // ---------------------------------------------------------------- distribution
 
-function wolvesOf(v, p) {
-  return v.players.filter((x) => x.id !== p.id && x.wolf).map((x) => x.name);
-}
 
 function Pass({ v, p, onDone }) {
   const [shown, setShown] = useState(false);
@@ -193,10 +201,9 @@ function Pass({ v, p, onDone }) {
       <button class="btn big gold" onClick=${() => setShown(true)}>Je suis ${p.name}</button>
     </div>`;
   }
-  const w = p.wolf ? wolvesOf(v, p) : [];
   return html`<div class="stack center">
     <${FlipCard} role=${p.role} flipped=${flip} onFlip=${() => setFlip(!flip)} />
-    ${flip ? html`<div class="panel reveal"><p>${ROLES[p.role].desc}</p>${w.length ? html`<p><b>Tes complices : ${w.join(', ')}</b></p>` : null}</div>` : null}
+    ${flip ? html`<div class="panel reveal"><p>${ROLES[p.role].desc}</p></div>` : null}
     <button class="btn big gold" disabled=${!flip} onClick=${onDone}>Cacher et rendre le téléphone</button>
   </div>`;
 }
@@ -231,13 +238,18 @@ function Deal({ v, send, onExit }) {
 
 function Console({ v, send, onExit }) {
   const [menu, setMenu] = useState(false);
+  const [pick, setPick] = useState(false);
   const s = v.step;
+  // Le joueur peut choisir sur son téléphone pendant que la feuille est ouverte : on la ferme dès que l'étape change ou est faite.
+  useEffect(() => setPick(false), [s.id, s.done]);
   const night = v.stage === 'night' && !['dawn', 'CH', 'succ'].includes(s.key);
+  const openPick = () => setPick(true);
   return html`<${Top} title=${night ? `Nuit ${v.n}` : `Jour ${v.d || 1}`} right=${html`
       <button class="btn small ghost" aria-label="Joueurs, chrono et options" onClick=${() => setMenu(true)}><${Icon} n="menu" /></button>`} />
-    <${StepView} v=${v} send=${send} />
+    <${StepView} v=${v} send=${send} onPick=${openPick} />
     <div class="spacer"></div>
-    <${NextBar} v=${v} send=${send} />
+    <${NextBar} v=${v} send=${send} onPick=${openPick} />
+    <${PickFor} v=${v} s=${s} send=${send} open=${pick && canPickStep(s) && !s.done} onClose=${() => setPick(false)} />
     <${Menu} v=${v} send=${send} open=${menu} onClose=${() => setMenu(false)} onExit=${onExit} />`;
 }
 
@@ -255,11 +267,16 @@ function Actors({ v, s }) {
   })}</div>`;
 }
 
-function stepSummary(v, s) {
+function stepSummary(v, s, manual) {
   if (!s.done) return null;
   const c = s.choice || [];
   switch (s.key) {
-    case 'VO': return s.result ? html`<div class="row"><div style="width:60px"><${MiniCard} role=${s.result.role} /></div><span><b>${nm(v, s.result.target)}</b> est <b>${rn(s.result.role)}</b></span></div>` : null;
+    case 'VO': if (!s.result) return null;
+      // Sans téléphone côté joueur, le meneur tourne son écran vers la Voyante.
+      return manual ? html`<div class="stack center"><p class="small" style="margin:0">Montre ton écran à la Voyante :</p>
+          <div style="width:min(52vw,200px);margin:0 auto;aspect-ratio:3/4.35"><${RoleCard} role=${s.result.role} /></div>
+          <p style="margin:0"><b>${nm(v, s.result.target)}</b> est <b>${rn(s.result.role)}</b></p></div>`
+        : html`<div class="row"><div style="width:60px"><${MiniCard} role=${s.result.role} /></div><span><b>${nm(v, s.result.target)}</b> est <b>${rn(s.result.role)}</b></span></div>`;
     case 'RE': return s.result ? html`<p>Autour de <b>${nm(v, s.result.target)}</b> : ${s.result.wolf ? 'au moins un loup' : 'aucun loup (le Renard perd son flair)'}.</p>` : null;
     case 'CU': return html`<p>Amoureux : <b>${names(v, c)}</b></p>`;
     case 'LG': return html`<p>Victime : <b>${names(v, c)}</b></p>`;
@@ -269,24 +286,25 @@ function stepSummary(v, s) {
   }
 }
 
-function StepView({ v, send }) {
+function StepView({ v, send, onPick }) {
   const s = v.step;
-  const [pick, setPick] = useState(false);
-  const offline = s.actors?.some((id) => { const p = byId(v, id); return p && (!p.phone || !p.connected); });
-  const canPick = (s.pick || s.witch || s.confirm) && !s.fake;
+  const canPick = canPickStep(s);
+  const manual = manualStep(v, s);
+  const classic = classicNight(v, s);
+  const phones = !classic && v.mode !== 'single';
+  const seen = Object.keys(s.seen || {}).length;
   return html`<div class=${`panel stack ${s.fake ? 'fake' : ''}`}>
     <div class="row between"><h2 style="margin:0">${TITLES[s.key] || s.key}</h2>${s.key in TITLES && s.actors?.length && canPick ? html`<span class="tag">${s.done ? 'fait' : 'en attente'}</span>` : null}</div>
     ${s.read ? html`<p class="script">${s.read}</p>` : null}
     ${s.fake ? html`<${FakeWait} id=${s.id} />` : html`<${Actors} v=${v} s=${s} />`}
-    ${s.key === 'LG' && !s.fake ? html`<ul class="plist">${s.actors.map((id) => html`<li><${Avatar} p=${byId(v, id)} size="sm" /><div class="who"><b>${nm(v, id)}</b></div><span class="mut">${s.picks[id]?.[0] ? `vise ${nm(v, s.picks[id][0])}` : '…'}</span></li>`)}</ul>` : null}
-    ${stepSummary(v, s)}
-    ${['lovers', 'S2', 'F3', 'charmed'].includes(s.key) && !s.fake ? html`<p class="mut small">${Object.keys(s.seen || {}).length}/${s.actors.length} ont confirmé sur leur téléphone.</p>` : null}
-    ${canPick && !s.done ? html`<button class=${`btn big ${offline || v.mode === 'single' ? 'gold' : ''}`} onClick=${() => setPick(true)}>Choisir à sa place</button>` : null}
-    ${canPick && s.done && s.key !== 'LG' ? html`<p class="mut small">${Object.keys(s.seen || {}).length ? 'Le joueur s’est rendormi.' : ''}</p>` : null}
+    ${s.key === 'LG' && !s.fake && !manual ? html`<ul class="plist">${s.actors.map((id) => html`<li><${Avatar} p=${byId(v, id)} size="sm" /><div class="who"><b>${nm(v, id)}</b></div><span class="mut">${s.picks[id]?.[0] ? `vise ${nm(v, s.picks[id][0])}` : '…'}</span></li>`)}</ul>` : null}
+    ${stepSummary(v, s, manual)}
+    ${['lovers', 'S2', 'F3', 'charmed'].includes(s.key) && !s.fake && phones ? html`<p class="mut small">${seen}/${s.actors.length} ont confirmé sur leur téléphone.</p>` : null}
+    ${canPick && !s.done && !manual ? html`<button class="btn big" onClick=${onPick}>Choisir à sa place</button>` : null}
+    ${canPick && s.done && phones && (s.key === 'VO' || s.key === 'RE') && s.result ? html`<p class="mut small">${seen ? 'Résultat vu sur le téléphone.' : 'Regarde le résultat sur son téléphone…'}</p>` : null}
     ${s.key === 'dawn' ? html`<${DawnNews} v=${v} />` : null}
     ${s.key === 'cand' ? html`<${Cands} v=${v} send=${send} />` : null}
     ${(s.key === 'vote' || s.key === 'mayor') ? html`<${VoteDesk} v=${v} send=${send} />` : null}
-    <${PickFor} v=${v} s=${s} send=${send} open=${pick} onClose=${() => setPick(false)} />
   </div>
   ${(s.key !== 'vote' && s.key !== 'mayor' && v.queue.length) ? html`<p class="mut small center" style="margin-top:10px">Ensuite : ${v.queue.slice(0, 3).map((k) => TITLES[k] || k).join(', ')}</p>` : null}`;
 }
@@ -295,7 +313,7 @@ function PickFor({ v, s, send, open, onClose }) {
   const [sel, setSel] = useState([]);
   const [save, setSave] = useState(null);
   useEffect(() => { setSel([]); setSave(null); }, [s.id, open]);
-  if (!open) return null;
+  if (!open || !(s.pick || s.witch || s.confirm)) return null;
   const alive = v.players.filter((p) => p.alive);
   if (s.confirm) {
     return html`<${Sheet} open onClose=${onClose} title="Infecter la victime ?">
@@ -373,10 +391,11 @@ function VoteDesk({ v, send }) {
   </div>`;
 }
 
-function NextBar({ v, send }) {
+function NextBar({ v, send, onPick }) {
   const s = v.step;
   const vt = v.vote;
   const waiting = !s.fake && ((s.pick && !s.done) || ((s.key === 'SO' || s.key === 'IP') && !s.done));
+  const manual = waiting && manualStep(v, s);
   let label = s.after || 'Suivant';
   if (s.key === 'sleep') label = 'Suivant';
   if (s.key === 'dawn') label = v.queue[0] === 'CH' ? 'Au Chasseur de tirer' : 'Passer au jour';
@@ -390,7 +409,7 @@ function NextBar({ v, send }) {
   return html`<div class="bottom">
     <div class="row">
       <button class="btn" disabled=${!v.canUndo} onClick=${() => send('undo')} aria-label="Revenir en arrière"><${Icon} n="undo" /></button>
-      <button class="btn big gold grow" disabled=${waiting || blocked} onClick=${() => send('next')}>${waiting ? 'En attente du choix…' : label}</button>
+      <button class="btn big gold grow" disabled=${(waiting && !manual) || blocked} onClick=${() => (manual ? onPick() : send('next'))}>${manual ? 'Noter le choix' : waiting ? 'En attente du choix…' : label}</button>
     </div>
     ${waiting ? html`<button class="linkbtn" style="display:block;margin:4px auto 0" onClick=${() => send('next', { force: true })}>Passer sans attendre</button>` : null}
   </div>`;
@@ -429,7 +448,11 @@ function Menu({ v, send, open, onClose, onExit }) {
 
 function OptionsInline({ v, send }) {
   const o = v.options;
-  return html`${[['vibrate', 'Vibration la nuit (Android)'], ['fakeDead', 'Appeler les rôles morts'], ['revealDead', 'Révéler la carte des morts'], ['deadSee', 'Les morts voient les rôles'], ['remote', 'Partie à distance']].map(([k, t]) => html`
+  return html`${v.mode !== 'single' ? html`<div class="seg" style="margin-bottom:6px">
+      <button aria-pressed=${!o.classic} onClick=${() => send('options', { options: { classic: false } })}>Nuit sur les téléphones</button>
+      <button aria-pressed=${!!o.classic} onClick=${() => send('options', { options: { classic: true } })}>Le meneur note</button>
+    </div>` : null}
+    ${[['vibrate', 'Vibration la nuit (Android)'], ['fakeDead', 'Appeler les rôles morts'], ['revealDead', 'Révéler la carte des morts'], ['deadSee', 'Les morts voient les rôles'], ['remote', 'Partie à distance']].map(([k, t]) => html`
     <div class="row" style="padding:6px 0"><span class="grow">${t}</span><button class="chip" role="switch" aria-checked=${!!o[k]} aria-pressed=${!!o[k]} onClick=${() => send('options', { options: { [k]: !o[k] } })}>${o[k] ? 'Oui' : 'Non'}</button></div>`)}
     <div class="seg">${[120, 180, 300].map((s) => html`<button aria-pressed=${o.debate === s} onClick=${() => send('options', { options: { debate: s } })}>Débat ${s / 60} min</button>`)}</div>`;
 }

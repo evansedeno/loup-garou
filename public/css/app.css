@@ -9,7 +9,7 @@
   --slate: #1b2638;
   --slate2: #243149;
   --bone: #eee7d5;
-  --mist: #98a2b3;
+  --mist: #a9b2c1;
   --dim: #6b7486;
   --lantern: #f0a43a;
   --lantern-ink: #1a1206;
@@ -41,6 +41,9 @@ h2 { font-size: 31px; }
 h3 { font-size: 24px; }
 p { margin: 0 0 .75em; max-width: 34em; }
 .mut { color: var(--mist); }
+/* Texte posé sur le ciel (lune, nuages) : un halo sombre. Les contrôles ont leur propre fond. */
+main.app { text-shadow: 0 0 10px rgba(6, 9, 16, .7), 0 1px 2px rgba(6, 9, 16, .55); }
+:is(.btn, .pick, .seg button, .chip, .field, .card, .mini, .bigcode, .tag, .pill) { text-shadow: none; }
 .small { font-size: 15px; }
 .center { text-align: center; }
 .center p { margin-left: auto; margin-right: auto; }
@@ -86,7 +89,8 @@ body.night-dim .sky .roofs { opacity: .25; }
 .app { min-height: 100%; display: flex; flex-direction: column; padding: calc(12px + var(--safe-t)) 18px calc(20px + var(--safe-b)); max-width: 560px; margin: 0 auto; }
 .top { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 8px; }
 .top .title { font-family: var(--display); font-size: 27px; font-weight: 700; flex: 1; }
-.top .tag { font-size: 15px; color: var(--mist); }
+.top .tag { font-size: 15px; color: #c4cbd8; background: rgba(8, 11, 18, .78); padding: 5px 11px; border-radius: 999px; }
+.pill { display: inline-block; background: rgba(8, 11, 18, .78); padding: 5px 12px; border-radius: 999px; }
 .panel { background: var(--slate); border-radius: 14px; padding: 16px; }
 .panel + .panel, .panel + .sec, .sec + .panel { margin-top: 14px; }
 .sec { padding: 14px 0; border-top: 1px solid var(--line); }
@@ -105,8 +109,8 @@ body.night-dim .bottom { background: linear-gradient(transparent, #06080d 30%); 
 .btn.red { background: var(--blood); border-color: var(--blood); color: #fff; }
 .btn.ghost { border-color: transparent; }
 .btn.small { min-height: 44px; padding: 8px 14px; font-size: 15px; }
-.btn[disabled] { opacity: .4; pointer-events: none; }
-.btn.gold[disabled] { opacity: 1; background: #6a502e; border-color: #6a502e; color: #33261a; } /* même teinte qu'avant, sans laisser voir le ciel au travers */
+.btn[disabled] { opacity: .55; pointer-events: none; }
+.btn.gold[disabled] { opacity: 1; background: #4a3a22; border-color: #5c4828; color: #d2c098; } /* éteint mais lisible, et opaque : le ciel ne passe pas au travers */
 .linkbtn { background: none; border: 0; color: var(--mist); text-decoration: underline; text-underline-offset: 4px; padding: 12px 8px; min-height: 44px; cursor: pointer; font-size: 16px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 6px 13px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--slate); font-size: 15px; cursor: pointer; }
 .chip[aria-pressed='true'] { border-color: var(--lantern); background: #f0a43a1f; }
@@ -147,7 +151,7 @@ body.night-dim .bottom { background: linear-gradient(transparent, #06080d 30%); 
 .pick[aria-pressed='true'] { border-color: var(--lantern); background: #f0a43a1a; }
 .pick[aria-pressed='true']::after { content: ''; position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%;
   background: var(--lantern) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%231a1206' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
-.pick[disabled] { opacity: .3; cursor: default; }
+.pick[disabled] { opacity: .6; filter: grayscale(1); cursor: default; }
 .pick .tags { position: absolute; top: 6px; left: 6px; display: flex; gap: 2px; }
 .pick .tags .av { width: 22px; height: 22px; font-size: 11px; box-shadow: 0 0 0 1.5px var(--blood); }
 .pick .count { position: absolute; top: 7px; left: 9px; font-weight: 800; color: var(--lantern); }
@@ -178,6 +182,7 @@ body.night-dim .bottom { background: linear-gradient(transparent, #06080d 30%); 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 12px; }
 .cards figure { margin: 0; text-align: center; font-size: 15px; font-weight: 700; }
 .cards figcaption { margin-top: 7px; line-height: 1.2; }
+.cards figcaption .mut { color: #c6cdd9; }
 .cards figure.dead .mini { filter: grayscale(.8) brightness(.6); }
 .tap-hint { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-weight: 700; color: var(--bone); text-shadow: 0 2px 8px #000; }
 
@@ -194,8 +199,8 @@ body.night-dim .bottom { background: linear-gradient(transparent, #06080d 30%); 
 .timer.small .val { font-size: 26px; }
 
 /* ------------------------------------------------------------ nuit : le moins de lumière possible */
-.nightscreen { flex: 1; display: grid; place-items: center; text-align: center; color: #5d6577; padding: 30px 0; }
-.nightscreen h2 { color: #7a8295; }
+.nightscreen { flex: 1; display: grid; place-items: center; text-align: center; color: #7b8397; padding: 30px 0; }
+.nightscreen h2 { color: #9aa2b5; }
 .nightscreen .eyes { width: 92px; height: 40px; margin: 0 auto 18px; }
 .dimui { color: #cfc7b2; }
 .dimui .panel { background: #0b0f18; }

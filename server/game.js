@@ -13,6 +13,7 @@ export const DEFAULT_OPTIONS = {
   deadSee: true,      // les morts voient les rôles de tout le monde
   revealDead: true,   // la carte d'un mort est révélée
   remote: false,      // partie à distance : la Petite Fille voit la cible des loups
+  classic: false,     // nuit à l'ancienne : on montre du doigt, le meneur note les choix
 };
 
 const PHASE = { lobby: 'lobby', deal: 'deal', play: 'play', end: 'end' };
@@ -240,7 +241,7 @@ const STEPS = {
     read: () => T('La Voyante se réveille et désigne le joueur dont elle veut connaître la carte.'),
     after: 'La Voyante se rendort.',
     title: 'Quelle carte veux-tu voir ?',
-    help: 'Tu découvres sa carte, toi seule.',
+    help: "Tu découvres sa carte. Personne d'autre ne la voit.",
     setup: (g, s) => {
       const p = holders(g, 'VO').find((x) => hasPower(g, x, 'VO'));
       if (!p) return false;
@@ -553,6 +554,7 @@ function enterStep(g, s) {
     s.actors = [];
   }
   if (def.enter) def.enter(g, s);
+  if (s.key === 'LG' && !s.fake) g.mem.packMet = true; // les loups se découvrent en ouvrant les yeux, pas en lisant leur carte
   if (s.actors.length && g.options.vibrate && !s.day) s.buzz = s.actors.slice();
   return true;
 }
@@ -1093,6 +1095,7 @@ function stepPublic(g) {
 
 function actView(g, s, me) {
   if (!s || !s.actors?.includes(me.id) || s.fake) return null;
+  if (g.options.classic && !s.day) return null;
   const def = STEPS[s.key] || {};
   const a = { key: s.key, id: s.id, title: def.title || null, help: def.help || null, done: s.done, seen: !!s.seen?.[me.id], night: !s.day, buzz: !!s.buzz?.includes(me.id) };
   if (s.pick) a.pick = { min: s.pick.min, max: s.pick.max, targets: s.pick.targets, mine: s.picks[me.id] || null, choice: s.choice };
@@ -1114,7 +1117,7 @@ export function playerView(g, me) {
     me: {
       id: me.id, name: me.name, photo: me.photo, alive: me.alive, role: me.role, ready: me.ready, mayor: me.mayor,
       candidate: me.candidate, canVote: me.canVote, lover: me.lover, charmed: me.charmed, infected: me.infected, feral: me.feral,
-      wolf: isWolf(me), wolves: g.phase !== PHASE.lobby ? wolfTeam : [],
+      wolf: isWolf(me), wolves: g.phase === PHASE.end || (g.phase !== PHASE.lobby && g.mem?.packMet) ? wolfTeam : null,
       siblings: me.role && ROLES[me.role]?.group ? g.players.filter((p) => p.id !== me.id && p.role === me.role).map((p) => p.id) : [],
       charmedWith: me.charmed ? g.players.filter((p) => p.id !== me.id && p.charmed && p.alive).map((p) => p.id) : [],
       loverMixed: me.lover ? isWolf(me) !== isWolf(byId(g, me.lover)) : false,
@@ -1164,7 +1167,7 @@ export function narratorView(g) {
     players: g.players.map((p) => ({ ...pub(g, p, null, true), role: p.role, ready: p.ready, connected: !!p.connected })),
     step: s ? {
       key: s.key, id: s.id, read: def?.read ? def.read(g, s) : null, after: def?.after || null, title: def?.title || null,
-      actors: s.actors || [], fake: !!s.fake, info: !!s.info, done: !!s.done, pick: s.pick || null, picks: s.picks || {},
+      actors: s.actors || [], fake: !!s.fake, info: !!s.info, done: !!s.done, day: !!s.day, pick: s.pick || null, picks: s.picks || {},
       choice: s.choice || null, result: s.result || null, team: !!s.team, witch: s.witch || null, witchChoice: s.witchChoice || null,
       confirm: s.confirm || null, yes: s.yes ?? null, idx: s.idx, pass: s.pass, who: s.who || null, tied: s.tied || null, seen: s.seen || {},
     } : null,
