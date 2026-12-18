@@ -52,13 +52,22 @@ p { margin: 0 0 .75em; max-width: 34em; }
 
 /* ------------------------------------------------------------ ciel : la lune donne la phase */
 .sky { position: absolute; top: 0; left: 0; right: 0; height: var(--sky-h); z-index: -1; overflow: hidden; background: linear-gradient(180deg, #16223a 0, var(--night) 470px); transition: background 1.4s ease; }
-/* étoiles et nuages sur tout le ciel : sous chaque panneau, le verre a de quoi réfracter */
-.sky::before { content: ''; position: absolute; inset: 0; opacity: .85; transition: opacity 1.4s ease; background: url(/img/etoiles.svg) 0 0 / 360px 640px; }
-.sky .clouds { position: absolute; inset: 0; opacity: .9; transition: opacity 1.4s ease; background: url(/img/nuages.svg) 0 0 / 480px 1100px; }
+/* étoiles et nuages sur tout le ciel : sous chaque panneau, le verre a de quoi réfracter.
+   Trois groupes d'étoiles scintillent chacun à son rythme ; les nuages dérivent d'une tuile (480 px) en 120 s. */
+.sky .stars { position: absolute; inset: 0; opacity: .85; transition: opacity 1.4s ease; background: url(/img/etoiles-fixes.svg) 0 0 / 360px 640px; }
+.sky .stars > i { position: absolute; inset: 0; background: 0 0 / 360px 640px; animation: twinkle 3.3s ease-in-out infinite; }
+.sky .stars > .a { background-image: url(/img/etoiles-a.svg); }
+.sky .stars > .b { background-image: url(/img/etoiles-b.svg); animation-duration: 4.1s; animation-delay: -1.3s; }
+.sky .stars > .c { background-image: url(/img/etoiles-c.svg); animation-duration: 5.7s; animation-delay: -2.9s; }
+@keyframes twinkle { 50% { opacity: .2; } }
+body.day .sky .stars { opacity: 0; }
+body.day .sky .stars > i { animation-play-state: paused; }
+body.night-dim .sky .stars { opacity: .2; }
+.sky .clouds { position: absolute; top: 0; bottom: 0; left: -480px; right: 0; opacity: .9; transition: opacity 1.4s ease;
+  background: url(/img/nuages.svg) 0 0 / 480px 1100px; animation: drift 120s linear infinite; }
+@keyframes drift { to { transform: translateX(480px); } }
 body.day .sky .clouds { opacity: .45; }
 body.night-dim .sky .clouds { opacity: .15; }
-body.day .sky::before { opacity: 0; }
-body.night-dim .sky::before { opacity: .2; }
 /* disque de 200 px et son halo, dessinés dans moon.svg (340 px) pour que le verre puisse les reprendre */
 .sky .moon { position: absolute; top: calc(-134px + var(--safe-t)); right: -128px; width: 340px; height: 340px;
   background: url(/img/moon.svg) center / 100% 100% no-repeat; transition: transform 1.6s ease, opacity 1.2s ease; }
@@ -268,7 +277,11 @@ body.end .sky .moon { opacity: .35; }
 body.day .lens > .l-sky { background-image: linear-gradient(180deg, #3a2a2c 0, #1d1c27 380px, var(--night) 840px); }
 body.night-dim .lens > .l-sky { background: #06080d; }
 .lens > .l-stars { background: url(/img/etoiles.svg) calc(-1 * var(--lx)) calc(-1 * var(--ly)) / 360px 640px; opacity: .85; transition: opacity 1.4s ease; }
-.lens > .l-clouds { background: url(/img/nuages.svg) calc(-1 * var(--lx)) calc(-1 * var(--ly)) / 480px 1100px; opacity: .9; transition: opacity 1.4s ease; }
+/* dans le verre, les nuages avancent par pas de 2 px deux fois par seconde : le filtre n'est recalculé qu'à chaque pas */
+@property --drift { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.lens > .l-clouds { background: url(/img/nuages.svg) 0 0 / 480px 1100px; background-position: calc(var(--drift) - var(--lx)) calc(-1 * var(--ly));
+  opacity: .9; transition: opacity 1.4s ease; animation: drift-lens 120s steps(240) infinite; }
+@keyframes drift-lens { to { --drift: 480px; } }
 body.day .lens > .l-clouds { opacity: .45; }
 body.night-dim .lens > .l-clouds { opacity: .15; }
 body.day .lens > .l-stars { opacity: 0; }

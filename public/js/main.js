@@ -242,5 +242,5 @@ function App() {
 }
 
 document.documentElement.dataset.glass = local.glass();
-render(html`<div class="sky" aria-hidden="true"><div class="clouds"></div><div class="moon"></div><div class="roofs"></div></div><main class="app"><${App} /></main><${Toasts} />`, document.body);
+render(html`<div class="sky" aria-hidden="true"><div class="stars"><i class="a"></i><i class="b"></i><i class="c"></i></div><div class="clouds"></div><div class="moon"></div><div class="roofs"></div></div><main class="app"><${App} /></main><${Toasts} />`, document.body);
 startGlass();

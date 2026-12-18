@@ -120,6 +120,8 @@ function pagePos(el) {
 }
 
 const setVar = (el, k, v) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
+// Les nuages du ciel et ceux du verre partent tous de l'instant 0 de la page, sinon ils se décalent.
+const align = (el) => { for (const a of el?.getAnimations?.() || []) if (a.startTime !== 0 && a.playState === 'running') a.startTime = 0; };
 let sky = null;
 let queued = false;
 let ro = null; // suit la taille de chaque couche : le filtre dépend de ses dimensions
@@ -136,6 +138,7 @@ function update() {
   setVar(root, '--sky-h', `${Math.max(innerHeight, app ? app.offsetTop + app.offsetHeight : 0)}px`);
   setVar(root, '--sw', `${sky.clientWidth}px`);
   const [sx, sy] = pagePos(sky);
+  align(sky.querySelector('.clouds'));
   for (const p of document.querySelectorAll('.panel')) {
     if (p.closest('.sheet, .overlay')) continue;
     let lens = p.querySelector(':scope > .lens');
@@ -159,6 +162,7 @@ function update() {
     const r = Math.min(parseFloat(getComputedStyle(p).borderTopLeftRadius) || 0, w / 2, h / 2);
     const id = filterFor(w, h, Math.round(r));
     if (lens.dataset.f !== id) { lens.style.filter = `url(#${id})`; lens.dataset.f = id; }
+    align(lens.querySelector('.l-clouds'));
     const [x, y] = pagePos(lens);
     setVar(lens, '--lx', `${x - sx}px`);
     setVar(lens, '--ly', `${y - sy}px`);
