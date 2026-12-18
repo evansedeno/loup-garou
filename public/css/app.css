@@ -26,8 +26,14 @@
 }
 /* la lune monte et disparaît au lever du jour ; la copie dans le verre suit le même mouvement */
 @property --moon-dy { syntax: '<length>'; inherits: true; initial-value: 0px; }
-body { transition: --moon-dy 1.6s ease; }
-body.day { --moon-dy: -120px; }
+@property --moon-shade { syntax: '<number>'; inherits: true; initial-value: 0; }
+:root { --moon-shade: .3; }
+:root[data-glass='frost'] { --moon-shade: .66; }
+:root[data-glass='clear'] { --moon-shade: .58; }
+body { transition: --moon-dy 1.6s ease, --moon-shade 1.2s ease; }
+body.day { --moon-dy: -120px; --moon-shade: 0; }
+body.night-dim { --moon-shade: .08; }
+body.end { --moon-shade: .3; }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
@@ -91,6 +97,7 @@ body.night-dim .sky .roofs { opacity: .25; }
 .top .title { font-family: var(--display); font-size: 27px; font-weight: 700; flex: 1; }
 .top .tag { font-size: 15px; color: #c4cbd8; background: rgba(8, 11, 18, .78); padding: 5px 11px; border-radius: 999px; }
 .pill { display: inline-block; background: rgba(8, 11, 18, .78); padding: 5px 12px; border-radius: 999px; }
+.top .title ~ .btn.ghost { background: rgba(8, 11, 18, .62); } /* icônes en haut à droite : elles passent sur la lune */
 .panel { background: var(--slate); border-radius: 14px; padding: 16px; }
 .panel + .panel, .panel + .sec, .sec + .panel { margin-top: 14px; }
 .sec { padding: 14px 0; border-top: 1px solid var(--line); }
@@ -313,12 +320,15 @@ body.night-dim .lc-edge { opacity: .15; }
   transform-origin: calc(50% + 240px) 50%; animation: drift-rim 120s linear infinite; }
 @keyframes drift-rim { from { transform: translateX(0) scale(1.1); } to { transform: translateX(480px) scale(1.1); } }
 /* le voile du verre : sombre par défaut (Teinté), clair en Givré, léger en Transparent ; plus sombre la nuit */
-.lens-top::after { content: ''; position: absolute; inset: 0; background: rgba(11, 16, 27, .55); transition: background-color 1.2s ease; }
-:root[data-glass='frost'] .lens-top::after { background: rgba(225, 232, 248, .11); }
-:root[data-glass='clear'] .lens-top::after { background: rgba(14, 20, 33, .16); }
-@media (prefers-contrast: more) { :root[data-glass] .lens-top::after { background: rgba(18, 25, 40, .68); } }
-:root body.night-dim .lens-top::after { background: rgba(6, 8, 13, .72); }
-:root body .dimui .lens-top::after { background: rgba(6, 8, 13, .86); }
+.lens-top::after { content: ''; position: absolute; inset: 0; background-color: rgba(11, 16, 27, .55); transition: background-color 1.2s ease;
+  /* sous la lune, le verre fonce davantage : le texte reste lisible quel que soit le voile */
+  background-image: radial-gradient(circle 215px at calc(var(--sw) - 42px - var(--lx)) calc(36px + var(--safe-t) + var(--moon-dy) - var(--ly)),
+    rgba(8, 11, 18, var(--moon-shade)) 0 55%, rgba(8, 11, 18, 0) 100%); }
+:root[data-glass='frost'] .lens-top::after { background-color: rgba(225, 232, 248, .11); }
+:root[data-glass='clear'] .lens-top::after { background-color: rgba(14, 20, 33, .16); }
+@media (prefers-contrast: more) { :root[data-glass] .lens-top::after { background-color: rgba(18, 25, 40, .68); } }
+:root body.night-dim .lens-top::after { background-color: rgba(6, 8, 13, .72); }
+:root body .dimui .lens-top::after { background-color: rgba(6, 8, 13, .86); }
 /* reflet : un liseré fin qui accroche la lumière en haut à gauche, plus faible en bas à droite */
 .panel.has-lens::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; pointer-events: none;
   background: conic-gradient(from -45deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .1) 14%, rgba(255, 255, 255, .05) 30% 40%, rgba(255, 255, 255, .24) 50%,

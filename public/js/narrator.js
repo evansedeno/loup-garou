@@ -448,8 +448,8 @@ function Menu({ v, send, open, onClose, onExit }) {
 
 function OptionsInline({ v, send }) {
   const o = v.options;
-  return html`${v.mode !== 'single' ? html`<div class="seg" style="margin-bottom:6px">
-      <button aria-pressed=${!o.classic} onClick=${() => send('options', { options: { classic: false } })}>Nuit sur les téléphones</button>
+  return html`${v.mode !== 'single' ? html`<b>Choix de la nuit</b><div class="seg" style="margin:6px 0">
+      <button aria-pressed=${!o.classic} onClick=${() => send('options', { options: { classic: false } })}>Sur les téléphones</button>
       <button aria-pressed=${!!o.classic} onClick=${() => send('options', { options: { classic: true } })}>Le meneur note</button>
     </div>` : null}
     ${[['vibrate', 'Vibration la nuit (Android)'], ['fakeDead', 'Appeler les rôles morts'], ['revealDead', 'Révéler la carte des morts'], ['deadSee', 'Les morts voient les rôles'], ['remote', 'Partie à distance']].map(([k, t]) => html`
