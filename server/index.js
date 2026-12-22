@@ -320,6 +320,14 @@ function newCode() {
 const profileOr404 = (id) => S.getProfile(id) || fail(404, 'Profil introuvable.');
 const pub = S.publicProfile;
 
+// Preuve de propriété d'un profil : secret dans l'en-tête X-Profile-Secret.
+// Renvoie une fonction à appeler APRÈS l'opération réussie : elle donne le secret à un profil qui n'en a pas encore.
+function guard(req, prof) {
+  const st = S.ownership(prof, req.headers['x-profile-secret']);
+  if (st === 'bad') fail(403, 'Ce profil est lié à un autre téléphone. Rejoins une partie : le meneur pourra te débloquer.');
+  return () => (st === 'new' ? { secret: S.issueSecret(prof) } : {});
+}
+
 // ---------------------------------------------------------------- actions de jeu
 
 const PLAYER = {
@@ -383,9 +391,14 @@ const NARRATOR = {
     const t = g.takeover.find((x) => x.id === a.id);
     if (!t || t.state !== 'pending') fail(404, 'Demande introuvable.');
     if (a.accept) {
-      const p = G.byId(g, t.pid);
+      // Sans place (arrivée depuis un autre téléphone) : on l'ajoute au salon. Sinon on lui rend sa place.
+      const p = t.pid ? G.byId(g, t.pid) : G.addPlayer(g, { profileId: t.profileId, name: t.name, photo: pub(S.getProfile(t.profileId))?.photo, phone: true });
       p.token = G.rid(18);
       t.token = p.token;
+      t.pid = p.id;
+      // Le meneur a validé le nouveau téléphone : il reçoit un nouveau secret de profil, l'ancien ne vaut plus.
+      const prof = S.getProfile(p.profileId);
+      if (prof) t.secret = S.issueSecret(prof);
       t.state = 'ok';
       for (const sub of subs.get(g.code) || []) if (sub.pid === p.id) sub.res.end();
     } else t.state = 'no';
@@ -417,6 +430,8 @@ async function api(req, res, url) {
       return send(res, 200, S.setArt(m[1], await readBody(req, 3_000_000)));
     } else if ((m = p.match(/^\/api\/admin\/art\/(\w+)$/)) && req.method === 'DELETE') {
       return send(res, 200, { removed: S.removeArt(m[1]) });
+    } else if ((m = p.match(/^\/api\/admin\/profiles\/([\w-]+)\/reset$/)) && req.method === 'POST') {
+      if (!S.clearOwner(m[1])) fail(404, 'Profil introuvable.');
     } else if (p === '/api/admin/art' && req.method === 'GET') {
       return send(res, 200, S.artList());
     } else if (p !== '/api/admin/status') fail(404, 'Introuvable.');
@@ -434,7 +449,8 @@ async function api(req, res, url) {
   if (p === '/api/profiles' && req.method === 'POST') {
     limit(`profile:${ip}`, 30, 3600e3);
     const { name } = await readJson(req);
-    return send(res, 200, pub(S.createProfile(name)));
+    const prof = S.createProfile(name);
+    return send(res, 200, { ...pub(prof), secret: S.issueSecret(prof) });
   }
   if ((m = p.match(/^\/api\/profiles\/([\w-]+)$/)) && req.method === 'GET') {
     const prof = profileOr404(m[1]);
@@ -443,17 +459,19 @@ async function api(req, res, url) {
   }
   if ((m = p.match(/^\/api\/profiles\/([\w-]+)\/name$/)) && req.method === 'POST') {
     const { name } = await readJson(req);
-    return send(res, 200, pub(S.renameProfile(m[1], name)));
+    const done = guard(req, profileOr404(m[1]));
+    return send(res, 200, { ...pub(S.renameProfile(m[1], name)), ...done() });
   }
   if ((m = p.match(/^\/api\/profiles\/([\w-]+)\/photo$/))) {
-    if (req.method === 'DELETE') return send(res, 200, pub(S.removePhoto(m[1])));
+    const done = guard(req, profileOr404(m[1]));
+    if (req.method === 'DELETE') return send(res, 200, { ...pub(S.removePhoto(m[1])), ...done() });
     if (req.method !== 'POST') fail(405, 'Méthode non permise.');
     limit(`photo:${ip}`, 40, 3600e3);
     const buf = await readBody(req, 600_000);
     const prof = S.setPhoto(m[1], buf);
     // La photo suit le joueur dans les parties en cours.
     for (const g of games.values()) for (const pl of g.players) if (pl.profileId === prof.id) { pl.photo = pub(prof).photo; G.touch(g); changed(g); }
-    return send(res, 200, pub(prof));
+    return send(res, 200, { ...pub(prof), ...done() });
   }
 
   if (p === '/api/stats') {
@@ -489,31 +507,35 @@ async function api(req, res, url) {
     if (g.mode === 'single') fail(400, 'Cette partie se joue sur un seul téléphone.');
     const { profileId } = await readJson(req);
     const prof = profileOr404(profileId);
+    const own = S.ownership(prof, req.headers['x-profile-secret']);
     const here = g.players.find((x) => x.profileId === prof.id);
-    if (here && g.phase === 'lobby') {
+    // Demande au meneur : changement de téléphone (place existante) ou arrivée depuis un téléphone qui n'a pas le secret du profil.
+    const ask = (pid) => {
+      const t = { id: G.rid(6), pid, profileId: prof.id, name: prof.name, claim: !pid, at: Date.now(), state: 'pending', token: null };
+      g.takeover = [...g.takeover.filter((x) => x.profileId !== prof.id && (!pid || x.pid !== pid)), t].slice(-10);
+      G.touch(g); changed(g);
+      return send(res, 200, { pending: t.id });
+    };
+    if (here && g.phase === 'lobby' && own !== 'bad') {
       here.token = G.rid(18);
       here.phone = true;
       G.touch(g); changed(g);
-      return send(res, 200, { token: here.token, pid: here.id });
+      return send(res, 200, { token: here.token, pid: here.id, ...(own === 'new' ? { secret: S.issueSecret(prof) } : {}) });
     }
-    if (here) {
-      // Partie lancée : le meneur doit accepter le changement de téléphone.
-      const t = { id: G.rid(6), pid: here.id, name: here.name, at: Date.now(), state: 'pending', token: null };
-      g.takeover = [...g.takeover.filter((x) => x.pid !== here.id), t].slice(-10);
-      G.touch(g); changed(g);
-      return send(res, 200, { pending: t.id });
-    }
+    // Partie lancée, ou profil d'un autre téléphone : le meneur doit accepter.
+    if (here) return ask(here.id);
     if (g.phase !== 'lobby') fail(409, 'La partie a déjà commencé.');
+    if (own === 'bad') return ask(null);
     const pl = G.addPlayer(g, { profileId: prof.id, name: prof.name, photo: pub(prof).photo, phone: true });
     S.touchProfile(prof.id);
     changed(g);
-    return send(res, 200, { token: pl.token, pid: pl.id });
+    return send(res, 200, { token: pl.token, pid: pl.id, ...(own === 'new' ? { secret: S.issueSecret(prof) } : {}) });
   }
   if ((m = p.match(/^\/api\/games\/(\d{4})\/takeover\/([\w-]+)$/))) {
     const g = gameOf(m[1]);
     const t = g.takeover.find((x) => x.id === m[2]);
     if (!t) fail(404, 'Demande introuvable.');
-    return send(res, 200, { state: t.state, token: t.state === 'ok' ? t.token : null, pid: t.pid });
+    return send(res, 200, { state: t.state, token: t.state === 'ok' ? t.token : null, pid: t.pid, secret: t.state === 'ok' ? t.secret || null : null });
   }
 
   if (p === '/api/view') {

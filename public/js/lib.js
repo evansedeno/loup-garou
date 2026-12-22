@@ -14,6 +14,9 @@ const LS = {
 export const local = {
   profile: () => LS.get('profile'),
   setProfile: (p) => LS.set('profile', p),
+  // Secrets de profil, un par profil : « Ce n'est pas moi » ne fait pas perdre le secret du profil quitté
+  secret: (id) => (id ? LS.get('secrets', {})[id] || null : null),
+  setSecret: (id, s) => LS.set('secrets', { ...LS.get('secrets', {}), [id]: s }),
   session: () => LS.get('session'),
   setSession: (s) => LS.set('session', s),
   narratorPrefs: () => LS.get('prefs', {}),
@@ -30,10 +33,11 @@ export class ApiError extends Error {
 
 export async function api(path, { method = 'GET', body, raw, type } = {}) {
   let res;
+  const secret = local.secret(local.profile()?.id);
   try {
     res = await fetch(path, {
       method,
-      headers: raw ? { 'Content-Type': type || 'application/octet-stream' } : body ? { 'Content-Type': 'application/json' } : {},
+      headers: { ...(raw ? { 'Content-Type': type || 'application/octet-stream' } : body ? { 'Content-Type': 'application/json' } : {}), ...(secret ? { 'X-Profile-Secret': secret } : {}) },
       body: raw || (body ? JSON.stringify(body) : undefined),
       cache: 'no-store',
     });

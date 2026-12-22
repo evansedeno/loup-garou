@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { rid } from './game.js';
 
@@ -38,6 +39,37 @@ function lev(a, b) {
     for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   }
   return d[m][n];
+}
+
+// ---------------------------------------------------------------- propriété d'un profil
+// Chaque profil a un secret aléatoire, gardé dans le navigateur du joueur ; le serveur n'en garde que l'empreinte.
+// Un profil créé avant ce système n'a pas d'empreinte : le premier qui agit dessus reçoit son secret.
+
+const hashSecret = (s) => crypto.createHash('sha256').update(String(s)).digest();
+
+// 'ok' : bon secret ; 'new' : profil sans secret (à attribuer) ; 'bad' : secret absent ou faux
+export function ownership(p, secret) {
+  if (!p.secretHash) return 'new';
+  if (!secret || typeof secret !== 'string' || secret.length > 200) return 'bad';
+  const want = Buffer.from(p.secretHash, 'hex');
+  return crypto.timingSafeEqual(hashSecret(secret), want) ? 'ok' : 'bad';
+}
+
+// Nouveau secret (remplace l'ancien) : renvoyé une seule fois à l'appelant
+export function issueSecret(p) {
+  const secret = crypto.randomBytes(24).toString('base64url');
+  p.secretHash = hashSecret(secret).toString('hex');
+  saveProfiles();
+  return secret;
+}
+
+// Remet le profil sans propriétaire : le prochain qui agit dessus le reçoit (reprise par l'admin)
+export function clearOwner(id) {
+  const p = getProfile(id);
+  if (!p) return false;
+  delete p.secretHash;
+  saveProfiles();
+  return true;
 }
 
 export const publicProfile = (p) => p && { id: p.id, name: p.name, photo: p.photo ? `/photos/${p.id}.jpg?v=${p.photo}` : null };

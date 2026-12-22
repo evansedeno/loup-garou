@@ -33,7 +33,7 @@ function Home({ me, setMe, go, joinCode, onJoined }) {
     try {
       const r = await api(`/api/games/${code}/join`, { method: 'POST', body: { profileId: me.id } });
       if (r.pending) setWait({ code, id: r.pending });
-      else onJoined({ code, token: r.token, pid: r.pid, as: 'player' });
+      else { if (r.secret) setMe({ ...me, secret: r.secret }); onJoined({ code, token: r.token, pid: r.pid, as: 'player' }); }
     } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   };
 
@@ -44,7 +44,7 @@ function Home({ me, setMe, go, joinCode, onJoined }) {
     const t = setInterval(async () => {
       try {
         const r = await api(`/api/games/${wait.code}/takeover/${wait.id}`);
-        if (r.state === 'ok') { clearInterval(t); onJoined({ code: wait.code, token: r.token, pid: r.pid, as: 'player' }); }
+        if (r.state === 'ok') { clearInterval(t); if (r.secret) setMe({ ...me, secret: r.secret }); onJoined({ code: wait.code, token: r.token, pid: r.pid, as: 'player' }); }
         if (r.state === 'no') { clearInterval(t); setWait(null); setErr('Le meneur a refusé.'); }
       } catch { /* on réessaie */ }
     }, 2000);
@@ -205,7 +205,12 @@ function App() {
   const [route, setRoute] = useState(location.hash.slice(1));
   const joinCode = new URLSearchParams(location.search).get('c') || '';
 
-  const setMe = (p) => { local.setProfile(p); setMeState(p); };
+  const setMe = (p) => {
+    if (p?.secret) local.setSecret(p.id, p.secret);
+    const { secret, ...rest } = p || {};
+    const next = p ? rest : null;
+    local.setProfile(next); setMeState(next);
+  };
   const setSess = (s) => { local.setSession(s); setSessState(s); };
   const go = (r) => { location.hash = r ? `#${r}` : ''; setRoute(r); scrollTo(0, 0); };
 

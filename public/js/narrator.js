@@ -37,7 +37,7 @@ export function NarratorGame({ sess, onExit }) {
   const send = (type, extra) => run(() => act(sess, type, extra));
   const props = { v, send, onExit };
   return html`<${Safe} k=${v.ver}>
-    ${v.takeover?.filter((t) => t.state === 'pending').map((t) => html`<div class="banner"><span class="grow"><b>${t.name}</b> veut reprendre sa place sur un autre téléphone.</span>
+    ${v.takeover?.filter((t) => t.state === 'pending').map((t) => html`<div class="banner"><span class="grow"><b>${t.name}</b> ${t.claim ? 'veut rejoindre la partie depuis un autre téléphone.' : 'veut reprendre sa place sur un autre téléphone.'}</span>
       <button class="btn small gold" onClick=${() => send('takeover', { id: t.id, accept: true })}>Accepter</button>
       <button class="btn small" onClick=${() => send('takeover', { id: t.id, accept: false })}>Refuser</button></div>`)}
     ${v.phase === 'lobby' ? html`<${Lobby} ...${props} />` : v.phase === 'deal' ? html`<${Deal} ...${props} />` : v.phase === 'end' ? html`<${End} ...${props} />` : html`<${Console} ...${props} />`}<//>`;

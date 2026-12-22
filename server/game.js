@@ -1176,7 +1176,7 @@ export function narratorView(g) {
     vote: v ? { ...v, tally: tally(g), lockedCount: Object.keys(v.locked).length } : null,
     ann: g.ann.slice(-12), log: g.log.slice(-60),
     fx: g.fx.filter((f) => Date.now() - f.at < FX_TTL && !f.to),
-    result: g.result, canUndo: g.undo.length > 0, takeover: g.takeover,
+    result: g.result, canUndo: g.undo.length > 0, takeover: g.takeover.map(({ token, secret, ...t }) => t),
   };
 }
 
